@@ -1,0 +1,28 @@
+appId: de.gopilot.app
+productName: GOPilot
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: layouts
+    to: layouts
+win:
+  target: [nsis, portable]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  target: [AppImage, deb]
+  category: Office
+  maintainer: GOPilot <gopilot@localhost>
+  synopsis: Rechnungen aus konfigurierbaren Layouts
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.business
+  identity: null # unsigniert; zum Signieren Apple-Developer-Zertifikat eintragen
+artifactName: ${productName}-${version}-${arch}.${ext}

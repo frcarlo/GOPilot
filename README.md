@@ -1,0 +1,87 @@
+# GOPilot
+
+Desktop-App für Rechnungen aus konfigurierbaren Layouts. Läuft auf Windows und Linux (Electron + TypeScript + React, SQLite über `node:sqlite`).
+
+## Starten
+
+Voraussetzung: Node.js 24 oder neuer.
+
+```bash
+npm install
+npm run dev        # App mit Hot Reload
+npm test           # Unit-Tests (Berechnung, Nummernkreis, GiroCode, Katalog, Datenbank)
+npm run typecheck
+npm run sample     # rendert die Beispielrechnung nach samples/beispiel.html
+```
+
+Falls `npm run dev` mit „Electron uninstall“ abbricht, fehlt das Electron-Programm (npm hat das Installationsskript
+übersprungen). `npm run dev` lädt es inzwischen automatisch nach; von Hand geht es mit `node scripts/ensure-electron.mjs`.
+
+## Windows-.exe bauen
+
+- **Portable .exe (ohne Installation), auch unter Linux baubar:** `npm run dist:win:portable` → `dist/GOPilot 0.1.0.exe`.
+  Die Datei auf den Windows-Rechner kopieren und per Doppelklick starten.
+- **Installer (Setup.exe):** `npm run dist:win`, auf einem Windows-Rechner ausführen (unter Linux bräuchte der Installer Wine).
+- **Linux:** `npm run dist:linux` → AppImage und .deb in `dist/`.
+  AppImage: `chmod +x GOPilot-*.AppImage` und starten (braucht ggf. `libfuse2`). Debian/Ubuntu: `sudo apt install ./GOPilot-*.deb`.
+- **Mac:** `npm run dist:mac` → .dmg für Apple Silicon und Intel. Geht nur auf einem Mac (oder über den GitHub-Workflow).
+  Unsigniert: beim ersten Start Rechtsklick auf die App → „Öffnen“, oder `xattr -dr com.apple.quarantine /Applications/GOPilot.app`.
+
+Ohne Code-Signatur zeigt Windows SmartScreen beim ersten Start eine Warnung: „Weitere Informationen“ → „Trotzdem ausführen“.
+Der Workflow `.github/workflows/build.yml` baut beides automatisch, sobald das Projekt auf GitHub liegt.
+
+## Aufbau
+
+| Ordner | Inhalt |
+| --- | --- |
+| `src/core` | reine Logik ohne Electron: Typen, GOP-Berechnung, Summen, Nummernkreis, GiroCode, Katalogsuche, Layout laden, HTML rendern |
+| `src/main` | Electron-Hauptprozess: Fenster, IPC, SQLite (`db.ts`), PDF-Export (`pdf.ts`) |
+| `src/preload` | sichere Brücke `window.api` zwischen Oberfläche und Hauptprozess |
+| `src/renderer` | React-Oberfläche: Rechnungsliste, Positionen mit GOP-Autocomplete, Live-Vorschau, Katalog |
+| `layouts/modern` | Standard-Layout: `layout.json`, `template.hbs` (Handlebars), `style.css`, Schriften |
+
+## Berechnung
+
+Betrag einer Position = Punkte × 5,82873 Cent × Faktor, pro Position kaufmännisch gerundet, dann summiert.
+Beispiel: GOP 870 (750 Punkte, Faktor 2,3) = 100,55 €, GOP 801 (250 Punkte) = 33,52 €.
+
+## Layouts
+
+Ein Layout ist ein Ordner mit `layout.json`, Vorlage und CSS. Mitgelieferte Layouts liegen in `layouts/`,
+eigene Layouts im Benutzerordner unter `layouts/` (Windows `%APPDATA%\GOPilot\layouts`, Linux `~/.config/GOPilot/layouts`).
+Ein eigenes Layout mit derselben `id` ersetzt das mitgelieferte.
+
+In `layout.json`:
+- `theme`: Farben (als CSS-Variablen verfügbar)
+- `texts`: Textbausteine mit Platzhaltern `{{anrede}}`, `{{name}}`, `{{vorname}}`, `{{nummer}}`, `{{betrag}}`, `{{faellig}}`, `{{zahlungsziel}}`
+- `blocks`: Blöcke mit `visible: false` ausblenden (z. B. `diagnosis`, `girocode`, `taxNote`)
+
+Die Fußzeile im PDF kommt aus den `@page`-Randboxen (siehe `pageFooterCss` in `src/core/render.ts`) und wiederholt sich auf jeder Seite mit „Seite x von y“.
+
+## Leistungskatalog
+
+Tab „Katalog“: Ziffern anlegen, ändern, löschen oder per CSV importieren (`docs/katalog-beispiel.csv`).
+In den Positionen schlägt das Feld „Ziffer“ beim Tippen passende Einträge vor (Ziffer oder Text, Pfeiltasten + Enter)
+und übernimmt Text, Punkte und Standardfaktor.
+
+## Ablauf einer Rechnung
+
+1. **Entwurf:** frei bearbeitbar, Nummer ist schon vergeben. „PDF“ speichert eine Vorschau.
+2. **Abschließen:** prüft Empfänger und Positionen, friert den Inhalt ein (spätere Stammdaten-Änderungen wirken nicht mehr)
+   und legt das PDF im Archiv ab: `Dokumente/GOPilot-Archiv/<Jahr>/<Nummer>_<Name>.pdf`. Danach schreibgeschützt.
+3. **Bezahlt:** Zahlungseingang vermerken (im Hinweis oben wieder zurücknehmbar).
+4. **Stornieren:** erzeugt eine abgeschlossene Stornorechnung mit neuer Nummer und negativen Beträgen; das Original wird „storniert“.
+5. **Kopieren:** neuer Entwurf mit gleichem Empfänger und Positionen, z. B. für die nächste Abrechnung.
+
+## Daten
+
+Die Datenbank `gopilot.sqlite` liegt im Benutzerordner der App. Beim ersten Start wird sie mit den Stammdaten
+aus der Word-Vorlage, GOP 870/801 und einer Beispielrechnung (2-2026) gefüllt.
+Alle Daten bleiben lokal. Diagnosen sind Gesundheitsdaten: Festplattenverschlüsselung (BitLocker/LUKS) wird empfohlen.
+
+## Stand Meilenstein 1
+
+Fertig: Gerüst, Datenmodell, Berechnung mit Tests, modernes Layout, Live-Vorschau, PDF-Export, Positionen bearbeiten,
+GOP-Katalog mit Autocomplete und CSV-Import, neue Rechnung mit fortlaufender Nummer.
+
+Als Nächstes (M2): Stammdaten- und Kundenverwaltung in der Oberfläche, Rechnung abschließen (Status „fertig“, eingefrorener Snapshot), Storno.

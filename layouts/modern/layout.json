@@ -1,0 +1,37 @@
+{
+  "id": "modern",
+  "name": "Modern (GOP-Privatrechnung)",
+  "description": "DIN 5008, Infoblock, GOP-Spalten, GiroCode",
+  "template": "template.hbs",
+  "stylesheet": "style.css",
+  "fonts": [
+    { "family": "Source Sans 3", "weight": 400, "file": "fonts/source-sans-3-latin-400-normal.woff2" },
+    { "family": "Source Sans 3", "weight": 600, "file": "fonts/source-sans-3-latin-600-normal.woff2" },
+    { "family": "Source Sans 3", "weight": 700, "file": "fonts/source-sans-3-latin-700-normal.woff2" }
+  ],
+  "theme": {
+    "accent": "#2f6f73",
+    "ink": "#1d2b2c",
+    "muted": "#5d6b6c",
+    "line": "#d9e0e0",
+    "tint": "#eef4f4"
+  },
+  "texts": {
+    "intro": "{{briefanrede}}, für die folgenden Leistungen nach GOP berechne ich Ihnen:",
+    "taxNote": "Umsatzsteuerfrei gemäß § 4 Nr. 14 UStG.",
+    "payment": "Bitte überweisen Sie {{betrag}} bis zum {{faellig}}.",
+    "qrHint": "GiroCode mit der Banking-App scannen, alle Daten sind vorausgefüllt.",
+    "closing": "Mit freundlichen Grüßen"
+  },
+  "blocks": {
+    "header": { "source": "issuer", "mode": "fixed" },
+    "recipient": { "source": "customer", "mode": "editable" },
+    "diagnosis": { "mode": "editable", "visible": true, "label": "Diagnose (ICD-10)" },
+    "intro": { "mode": "textblock", "default": "intro" },
+    "lines": { "mode": "editable" },
+    "taxNote": { "mode": "fixed", "visible": true },
+    "payment": { "mode": "textblock", "visible": true },
+    "girocode": { "mode": "fixed", "visible": true },
+    "footer": { "source": "issuer", "mode": "fixed" }
+  }
+}

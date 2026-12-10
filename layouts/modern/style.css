@@ -1,0 +1,54 @@
+@page {
+  size: A4;
+  margin: 18mm 20mm 30mm 25mm;
+}
+* { box-sizing: border-box; }
+html { font-family: 'Source Sans 3', 'Segoe UI', Arial, sans-serif; font-size: 10pt; color: var(--ink); line-height: 1.4; }
+body { margin: 0; }
+@media screen {
+  body { background: #e9eded; padding: 24px; }
+  .sheet { background: #fff; width: 210mm; min-height: 297mm; margin: auto; padding: 18mm 20mm 34mm 25mm; box-shadow: 0 2px 12px rgba(0,0,0,.12); position: relative; }
+  footer { position: absolute; left: 25mm; right: 20mm; bottom: 10mm; }
+}
+header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2pt solid var(--accent); padding-bottom: 4mm; }
+.brand { display: flex; align-items: center; }
+.brand b { font-size: 13pt; display: block; }
+.brand span, .muted { color: var(--muted); }
+.hdr-r { text-align: right; color: var(--muted); font-size: 9pt; }
+.top { display: flex; justify-content: space-between; margin-top: 9mm; height: 45mm; }
+.addr { width: 85mm; }
+.sender { font-size: 7pt; color: var(--muted); border-bottom: .5pt solid var(--line); padding-bottom: 1mm; margin-bottom: 4mm; }
+.info { width: 62mm; background: var(--tint); border-radius: 2mm; padding: 4mm 5mm; font-size: 9pt; align-self: flex-start; }
+.info div { display: flex; justify-content: space-between; padding: .6mm 0; }
+.info span { color: var(--muted); }
+.info .due { border-top: .5pt solid var(--line); margin-top: 1mm; padding-top: 1.6mm; font-weight: 700; }
+.info .due span { color: var(--ink); }
+h1 { font-size: 17pt; margin: 8mm 0 1mm; font-weight: 700; }
+.sub { color: var(--muted); margin: 0 0 6mm; }
+table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+thead th { text-align: left; font-weight: 600; color: var(--muted); font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1pt solid var(--ink); padding: 1.5mm 2mm; }
+td { padding: 1.2mm 2mm; vertical-align: top; }
+tr.grp td { border-top: .5pt solid var(--line); }
+tbody tr:first-child td { border-top: none; }
+td:first-child { white-space: nowrap; width: 22mm; }
+td:nth-child(2) { width: 13mm; color: var(--muted); }
+.num { text-align: right; white-space: nowrap; }
+th.num { text-align: right; }
+.just { font-size: 8.5pt; color: var(--muted); }
+tr, .keep, .pay, .close { break-inside: avoid; }
+.sum { margin-left: auto; width: 75mm; margin-top: 3mm; border-top: 1pt solid var(--ink); }
+.sum div { display: flex; justify-content: space-between; padding: 1.4mm 2mm; }
+.sum .tot { background: var(--accent); color: #fff; font-weight: 700; font-size: 12pt; border-radius: 1.5mm; padding: 2.5mm 2mm; }
+.note { font-size: 8.5pt; color: var(--muted); margin-top: 2mm; text-align: right; }
+.pay { display: flex; gap: 6mm; align-items: center; margin-top: 9mm; border: .75pt solid var(--line); border-radius: 2mm; padding: 4mm 5mm; }
+.pay svg { width: 26mm; height: 26mm; flex: none; }
+.pay p { margin: 0 0 1.5mm; }
+.pay .k { color: var(--muted); display: inline-block; width: 34mm; }
+.pay .hint { color: var(--muted); font-size: 8.5pt; margin: 0; }
+.close { margin-top: 8mm; }
+.close .sig { margin-top: 12mm; font-weight: 600; }
+footer { display: flex; justify-content: space-between; font-size: 7.5pt; color: var(--muted); border-top: .5pt solid var(--line); padding-top: 2mm; }
+footer b { color: var(--ink); font-weight: 600; }
+
+/* Im Druck übernimmt der Seitenfuß aus @page (render.ts) die Fußzeile. */
+@media print { footer { display: none; } }

@@ -1,0 +1,359 @@
+import type React from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { CatalogItem, Invoice, InvoiceLine } from '../../core/types'
+import type { InvoiceSummary } from '../../main/db'
+import { lineCents, computeTotals } from '../../core/calc'
+import { formatEur } from '../../core/money'
+import { formatDate } from '../../core/dates'
+import { GopInput } from './GopInput'
+import { Catalog } from './Catalog'
+import { Settings } from './Settings'
+import { useTheme, type ThemeMode } from './theme'
+import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconPlus, IconSettings, IconTrash } from './Icons'
+
+type Tab = 'invoice' | 'catalog' | 'settings'
+
+const safeCents = (l: InvoiceLine): number | null => {
+  try { return lineCents(l) } catch { return null }
+}
+const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+const STATUS: Record<string, string> = { draft: 'Entwurf', final: 'Offen', paid: 'Bezahlt', cancelled: 'Storniert' }
+const statusLabel = (status: string, kind?: string) => (kind === 'storno' ? 'Storno' : STATUS[status] ?? status)
+
+const EMPTY_PREVIEW = `<!DOCTYPE html><html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;color:#5d6b6c;background:#e9eded"><div style="text-align:center;max-width:280px"><div style="font-size:32px;margin-bottom:8px">📄</div>Noch keine Positionen.<br>Füge links eine Position oder Sitzung hinzu, dann erscheint hier die Rechnung.</div></body></html>`
+
+export function App() {
+  const [tab, setTab] = useState<Tab>('invoice')
+  const [theme, setTheme] = useTheme()
+  const [list, setList] = useState<InvoiceSummary[]>([])
+  const [inv, setInv] = useState<Invoice | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const [catalog, setCatalog] = useState<CatalogItem[]>([])
+  const [layouts, setLayouts] = useState<{ id: string; name: string }[]>([])
+  const [html, setHtml] = useState('')
+  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null)
+  const [zoom, setZoom] = useState(0.6)
+  const previewRef = useRef<HTMLElement>(null)
+
+  const notify = (ok: boolean, text: string) => {
+    setToast({ ok, text })
+    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 4000)
+  }
+
+  // Vorschau auf die Breite des Bereichs skalieren (A4 = 794 px + Rand).
+  useEffect(() => {
+    const el = previewRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setZoom(Math.min(1, e.contentRect.width / 850)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [inv?.id, tab])
+
+  const reloadCatalog = useCallback(() => { void window.api.listCatalog().then(setCatalog) }, [])
+  const reloadList = useCallback(async () => {
+    const l = await window.api.listInvoices()
+    setList(l)
+    return l
+  }, [])
+
+  /** Fragt nach, bevor ungespeicherte Änderungen verworfen werden. */
+  const confirmDiscard = () => !dirty || window.confirm('Die Rechnung hat ungespeicherte Änderungen. Verwerfen?')
+
+  const open = async (id: number, force = false) => {
+    if (!force && inv?.id !== id && !confirmDiscard()) return
+    setInv(await window.api.getInvoice(id))
+    setDirty(false)
+  }
+
+  useEffect(() => {
+    reloadCatalog()
+    void window.api.listLayouts().then(setLayouts)
+    void reloadList().then((l) => { if (l[0]) void open(l[0].id, true) })
+  }, [])
+
+  // Vorschau neu rendern, kurz nachdem sich etwas geändert hat.
+  useEffect(() => {
+    if (!inv) return
+    if (inv.lines.length === 0) { setHtml(EMPTY_PREVIEW); return }
+    const t = setTimeout(() => {
+      window.api.renderHtml(inv).then(setHtml).catch((e) => setHtml(`<p style="font:14px system-ui,sans-serif;padding:2em;color:#b45309">Vorschau nicht möglich: ${cleanError(e)}</p>`))
+    }, 250)
+    return () => clearTimeout(t)
+  }, [inv])
+
+  const editable = inv?.status === 'draft'
+  const update = (patch: Partial<Invoice>) => { if (inv) { setInv({ ...inv, ...patch }); setDirty(true) } }
+  const updateCustomer = (patch: Partial<Invoice['customer']>) => { if (inv) update({ customer: { ...inv.customer, ...patch } }) }
+  const updateLine = (i: number, patch: Partial<InvoiceLine>) => {
+    if (!inv) return
+    update({ lines: inv.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
+  }
+  const blankLine = (date: string): InvoiceLine => ({ serviceDate: date, code: '', text: '', points: null, factor: '2.3', fixedCents: null })
+  const addLine = () => {
+    if (!inv) return
+    update({ lines: [...inv.lines, blankLine(inv.lines.at(-1)?.serviceDate ?? inv.date)] })
+  }
+  /** Übernimmt alle Positionen des letzten Tages mit heutigem Datum (typisch: 870 + 801 pro Sitzung). */
+  const addSession = () => {
+    if (!inv) return
+    const lastDate = inv.lines.at(-1)?.serviceDate
+    const template = inv.lines.filter((l) => l.serviceDate === lastDate)
+    const date = new Date().toISOString().slice(0, 10)
+    update({ lines: [...inv.lines, ...(template.length ? template : [blankLine(date)]).map((l) => ({ ...l, serviceDate: date }))] })
+  }
+
+  const save = async () => {
+    if (!inv || !dirty || !editable) return
+    try {
+      setInv(await window.api.saveInvoice(inv))
+      setDirty(false)
+      await reloadList()
+      notify(true, 'Gespeichert')
+    } catch (e) { notify(false, cleanError(e)) }
+  }
+  const pdf = async () => {
+    if (!inv) return
+    try {
+      const path = await window.api.savePdf(inv)
+      if (path) notify(true, `PDF gespeichert: ${path}`)
+    } catch (e) { notify(false, cleanError(e)) }
+  }
+  const run = async (fn: () => Promise<void>) => { try { await fn() } catch (e) { notify(false, cleanError(e)) } }
+  const finalize = () => run(async () => {
+    if (!inv) return
+    const problems = await window.api.checkInvoice(inv)
+    if (problems.length) { notify(false, `Noch nicht abschließbar: ${problems.join(' ')}`); return }
+    if (!window.confirm(`Rechnung ${inv.number} abschließen?\n\nDanach ist sie schreibgeschützt. Änderungen sind nur noch per Storno möglich. Das PDF wird im Archiv gespeichert.`)) return
+    if (dirty) { await window.api.saveInvoice(inv); setDirty(false) }
+    const done = await window.api.finalizeInvoice(inv.id)
+    setInv(done)
+    await reloadList()
+    notify(true, `Abgeschlossen. PDF archiviert: ${done.pdfPath ?? ''}`)
+  })
+  const togglePaid = () => run(async () => {
+    if (!inv) return
+    setInv(await window.api.setPaid(inv.id, inv.status !== 'paid'))
+    await reloadList()
+  })
+  const cancelInvoice = () => run(async () => {
+    if (!inv || !window.confirm(`Rechnung ${inv.number} stornieren?\n\nEs wird eine Stornorechnung mit neuer Nummer erstellt, die den Betrag aufhebt. Das lässt sich nicht rückgängig machen.`)) return
+    const sid = await window.api.cancelInvoice(inv.id)
+    await reloadList()
+    await open(sid, true)
+    notify(true, 'Stornorechnung erstellt und archiviert')
+  })
+  const copyInvoice = () => run(async () => {
+    if (!inv || !confirmDiscard()) return
+    const id = await window.api.copyInvoice(inv.id)
+    await reloadList()
+    await open(id, true)
+    notify(true, 'Kopie als neuer Entwurf angelegt')
+  })
+  const openPdf = () => run(async () => { if (inv) await window.api.openPdf(inv.id) })
+
+  const newInvoice = async () => {
+    if (!inv || !confirmDiscard()) return
+    const id = await window.api.newInvoice(inv.id)
+    await reloadList()
+    await open(id, true)
+    notify(true, 'Neue Rechnung angelegt')
+  }
+  // Der Entwurf bleibt beim Tabwechsel erhalten, daher keine Rückfrage nötig.
+  const switchTab = (t: Tab) => setTab(t)
+
+  // Strg+S / Cmd+S speichert.
+  const saveRef = useRef(save)
+  saveRef.current = save
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void saveRef.current() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  let total = '–'
+  try { if (inv && inv.lines.length) total = formatEur(computeTotals(inv).totalCents) } catch { /* unvollständige Position */ }
+  const sessions = inv ? new Set(inv.lines.map((l) => l.serviceDate)).size : 0
+
+  const nav: [Tab, string, () => React.JSX.Element][] = [
+    ['invoice', 'Rechnungen', IconInvoice],
+    ['catalog', 'Leistungskatalog', IconCatalog],
+    ['settings', 'Stammdaten', IconSettings]
+  ]
+
+  return (
+    <div className="app">
+      <aside>
+        <div className="brand">Bill<span>UI</span></div>
+        <nav aria-label="Bereiche">
+          {nav.map(([t, label, Icon]) => (
+            <button key={t} className={`nav-item${tab === t ? ' on' : ''}`} aria-current={tab === t ? 'page' : undefined} onClick={() => switchTab(t)}>
+              <Icon /><span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        {tab === 'invoice' && (
+          <>
+            <div className="side-head">
+              <span>Rechnungen</span>
+              <button className="icon-btn" onClick={newInvoice} disabled={!inv} title="Neue Rechnung" aria-label="Neue Rechnung"><IconPlus /></button>
+            </div>
+            <ul className="list">
+              {list.map((s) => (
+                <li key={s.id}>
+                  <button className={inv?.id === s.id ? 'on' : ''} onClick={() => void open(s.id)}>
+                    <span className="row1"><b>{s.number}</b><span className={`pill ${s.kind === 'storno' ? 'storno' : s.status}`}>{statusLabel(s.status, s.kind)}</span></span>
+                    <span className="who">{s.customerName.trim() || 'Ohne Empfänger'}</span>
+                    <small>{formatDate(s.date)}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <div className="theme" role="group" aria-label="Darstellung">
+          {([['system', 'System'], ['light', 'Hell'], ['dark', 'Dunkel']] as [ThemeMode, string][]).map(([m, label]) => (
+            <button key={m} className={theme === m ? 'on' : ''} aria-pressed={theme === m} onClick={() => setTheme(m)}>{label}</button>
+          ))}
+        </div>
+      </aside>
+
+      {tab === 'settings' ? (
+        <main className="single"><Settings onSaved={() => { if (inv && !dirty) void open(inv.id, true) }} /></main>
+      ) : tab === 'catalog' ? (
+        <main className="single"><Catalog items={catalog} reload={reloadCatalog} /></main>
+      ) : inv ? (
+        <main>
+          <section className="editor">
+            <header className="toolbar">
+              <div className="title">
+                <h1>{inv.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} {inv.number}</h1>
+                <span className={`pill ${inv.kind === 'storno' ? 'storno' : inv.status}`}>{statusLabel(inv.status, inv.kind)}</span>
+                {dirty && <span className="unsaved">Nicht gespeichert</span>}
+              </div>
+              <div className="actions">
+                {editable ? (
+                  <>
+                    <button onClick={save} disabled={!dirty} title="Speichern (Strg+S)">Speichern</button>
+                    <button onClick={pdf} disabled={inv.lines.length === 0} title="Vorschau-PDF speichern (Entwurf)"><IconPdf />PDF</button>
+                    <button className="primary" onClick={finalize} disabled={inv.lines.length === 0}><IconCheck />Abschließen</button>
+                  </>
+                ) : (
+                  <>
+                    <button onClick={copyInvoice} title="Neuer Entwurf mit gleichem Empfänger und Positionen">Kopieren</button>
+                    {inv.kind !== 'storno' && inv.status !== 'cancelled' && <button onClick={cancelInvoice}>Stornieren</button>}
+                    {inv.kind !== 'storno' && inv.status === 'final' && (
+                      <button onClick={togglePaid} title="Zahlungseingang vermerken"><IconCheck />Bezahlt</button>
+                    )}
+                    <button className="primary" onClick={openPdf}><IconPdf />PDF öffnen</button>
+                  </>
+                )}
+              </div>
+            </header>
+
+            <div className="scroll">
+              {!editable && (
+                <div className={`banner ${inv.status}`}>
+                  {inv.kind === 'storno' ? <>Stornorechnung zu Rechnung <b>{inv.refNumber}</b>. </>
+                    : inv.status === 'cancelled' ? <>Storniert durch Stornorechnung <b>{inv.refNumber}</b>. </>
+                    : inv.status === 'paid' ? <>Bezahlt am <b>{inv.paidAt ? formatDate(inv.paidAt) : '–'}</b> <button className="link inline" onClick={togglePaid}>zurücknehmen</button>. </>
+                    : <>Abgeschlossen, Zahlung offen. </>}
+                  {inv.finalizedAt && <>Abgeschlossen am {formatDate(inv.finalizedAt.slice(0, 10))}, nicht mehr änderbar.</>}
+                </div>
+              )}
+              <div className="form">
+                <fieldset>
+                  <legend>Empfänger</legend>
+                  <div className="fgrid name">
+                    <label>Anrede
+                      <select value={inv.customer.salutation} disabled={!editable} onChange={(e) => updateCustomer({ salutation: e.target.value })}>
+                        <option>Frau</option><option>Herr</option><option value="">(keine)</option>
+                      </select>
+                    </label>
+                    <label>Vorname<input value={inv.customer.firstName} disabled={!editable} onChange={(e) => updateCustomer({ firstName: e.target.value })} /></label>
+                    <label>Name<input value={inv.customer.lastName} disabled={!editable} onChange={(e) => updateCustomer({ lastName: e.target.value })} /></label>
+                  </div>
+                  <div className="fgrid addr">
+                    <label>Straße und Hausnummer<input value={inv.customer.street} disabled={!editable} onChange={(e) => updateCustomer({ street: e.target.value })} /></label>
+                    <label>PLZ und Ort<input value={inv.customer.city} disabled={!editable} onChange={(e) => updateCustomer({ city: e.target.value })} /></label>
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend>Rechnung</legend>
+                  <div className="fgrid inv">
+                    <label>Rechnungsdatum<input type="date" value={inv.date} disabled={!editable} onChange={(e) => update({ date: e.target.value })} /></label>
+                    <label>Zahlungsziel<span className="suffix"><input type="number" min={0} value={inv.dueDays} disabled={!editable} onChange={(e) => update({ dueDays: Number(e.target.value) })} /><span>Tage</span></span></label>
+                    <label className="diag">Diagnose (ICD-10)<input value={inv.diagnosis} placeholder="leer = wird nicht gedruckt" disabled={!editable} onChange={(e) => update({ diagnosis: e.target.value })} /></label>
+                  </div>
+                  {layouts.length > 1 && (
+                    <label>Layout
+                      <select value={inv.layoutId} disabled={!editable} onChange={(e) => update({ layoutId: e.target.value })}>
+                        {layouts.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </fieldset>
+              </div>
+
+              <fieldset className="lines-box">
+                <legend>Leistungen</legend>
+                {inv.lines.length === 0 ? (
+                  <div className="empty">
+                    <p>Noch keine Leistungen erfasst.</p>
+                    <button className="primary" onClick={addLine} disabled={!editable}><IconPlus />Erste Position hinzufügen</button>
+                  </div>
+                ) : (
+                  <table className="lines">
+                    <colgroup><col style={{ width: 138 }} /><col style={{ width: 84 }} /><col /><col style={{ width: 64 }} /><col style={{ width: 56 }} /><col style={{ width: 92 }} /><col style={{ width: 36 }} /></colgroup>
+                    <thead><tr><th>Datum</th><th>Ziffer</th><th>Leistung</th><th className="num">Punkte</th><th className="num">Faktor</th><th className="num">Betrag</th><th><span className="sr">Löschen</span></th></tr></thead>
+                    <tbody>
+                      {inv.lines.map((l, i) => {
+                        const c = safeCents(l)
+                        const first = i === 0 || inv.lines[i - 1].serviceDate !== l.serviceDate
+                        return (
+                          <tr key={i} className={first ? 'grp' : 'cont'}>
+                            <td><input type="date" aria-label="Datum" value={l.serviceDate} disabled={!editable} onChange={(e) => updateLine(i, { serviceDate: e.target.value })} /></td>
+                            <td className="code">
+                              <GopInput value={l.code} catalog={catalog} disabled={!editable} onChange={(code) => updateLine(i, { code })}
+                                onPick={(it) => updateLine(i, { code: it.code, text: it.text, points: it.points, factor: it.defaultFactor ?? l.factor, fixedCents: it.fixedCents })} />
+                            </td>
+                            <td><input aria-label="Leistung" title={l.text} value={l.text} disabled={!editable} onChange={(e) => updateLine(i, { text: e.target.value })} /></td>
+                            <td><input className="num" aria-label="Punkte" inputMode="numeric" value={l.points ?? ''} disabled={!editable} onChange={(e) => updateLine(i, { points: e.target.value ? Number(e.target.value) : null })} /></td>
+                            <td><input className="num" aria-label="Faktor" inputMode="decimal" value={l.factor?.replace('.', ',') ?? ''} disabled={!editable} onChange={(e) => updateLine(i, { factor: e.target.value ? e.target.value.replace(',', '.') : null })} /></td>
+                            <td className="num amount">{c == null ? <span className="warn" title="Punkte und Faktor oder Festpreis fehlen">unvollständig</span> : formatEur(c)}</td>
+                            <td>{editable && <button className="icon-btn del" aria-label="Position löschen" title="Position löschen" onClick={() => update({ lines: inv.lines.filter((_, j) => j !== i) })}><IconTrash /></button>}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </fieldset>
+            </div>
+
+            <footer className="totalbar">
+              <div className="adds">
+                {editable && <>
+                  <button onClick={addLine}><IconPlus />Position</button>
+                  <button onClick={addSession} title="Kopiert die Positionen des letzten Tages auf heute"><IconPlus />Sitzung</button>
+                </>}
+              </div>
+              <div className="sum">
+                <span>{sessions} {sessions === 1 ? 'Sitzung' : 'Sitzungen'} · {inv.lines.length} Positionen</span>
+                <b>{total}</b>
+              </div>
+            </footer>
+          </section>
+          <section className="preview" ref={previewRef} aria-label="Vorschau">
+            <iframe title="Rechnungsvorschau" srcDoc={html.replace('</head>', `<style>@media screen{html{zoom:${zoom.toFixed(3)}}}</style></head>`)} sandbox="" />
+          </section>
+        </main>
+      ) : (
+        <main className="single"><p>Lade …</p></main>
+      )}
+
+      {toast && <div className={`toast ${toast.ok ? 'ok' : 'err'}`} role="status">{toast.text}</div>}
+    </div>
+  )
+}

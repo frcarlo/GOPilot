@@ -1,0 +1,16 @@
+node_modules/
+out/
+dist/
+release/
+samples/
+*.parts/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.pdf
+*.AppImage
+*.deb
+*.exe
+*.dmg
+.env
+.DS_Store

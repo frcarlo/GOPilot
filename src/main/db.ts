@@ -1,0 +1,316 @@
+import { DatabaseSync } from 'node:sqlite'
+import type { CatalogItem, Customer, Invoice, InvoiceLine, Issuer } from '../core/types'
+import { seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
+import { formatInvoiceNumber, nextCounter } from '../core/numbering'
+import { lineCents } from '../core/calc'
+
+const lineCentsSafe = (l: InvoiceLine): number => lineCents(l)
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS issuer (
+  id INTEGER PRIMARY KEY, practice TEXT NOT NULL, name TEXT NOT NULL, role TEXT, street TEXT, city TEXT, place TEXT,
+  phone TEXT, fax TEXT, email TEXT, tax_no TEXT, bsnr TEXT, lanr TEXT,
+  bank_name TEXT, account_holder TEXT, iban TEXT, bic TEXT
+);
+CREATE TABLE IF NOT EXISTS customer (
+  id INTEGER PRIMARY KEY, salutation TEXT, first_name TEXT, last_name TEXT NOT NULL,
+  street TEXT, city TEXT, diagnosis TEXT
+);
+CREATE TABLE IF NOT EXISTS catalog_item (
+  id INTEGER PRIMARY KEY, code TEXT NOT NULL, schedule TEXT NOT NULL DEFAULT 'GOP', text TEXT NOT NULL,
+  points INTEGER, default_factor TEXT, fixed_cents INTEGER, UNIQUE(schedule, code)
+);
+CREATE TABLE IF NOT EXISTS invoice (
+  id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, date TEXT NOT NULL, due_days INTEGER NOT NULL DEFAULT 14,
+  status TEXT NOT NULL DEFAULT 'draft', layout_id TEXT NOT NULL DEFAULT 'modern', diagnosis TEXT,
+  issuer_id INTEGER NOT NULL REFERENCES issuer(id), customer_id INTEGER NOT NULL REFERENCES customer(id),
+  snapshot TEXT -- eingefrorene Rechnung (JSON), sobald final
+);
+CREATE TABLE IF NOT EXISTS invoice_line (
+  id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES invoice(id) ON DELETE CASCADE, pos INTEGER NOT NULL,
+  service_date TEXT NOT NULL, code TEXT NOT NULL, text TEXT NOT NULL, points INTEGER, factor TEXT, fixed_cents INTEGER,
+  justification TEXT
+);
+CREATE TABLE IF NOT EXISTS text_block (key TEXT PRIMARY KEY, text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`
+
+type Row = Record<string, unknown>
+
+const toIssuer = (r: Row): Issuer => ({
+  id: r.id as number, practice: r.practice as string, name: r.name as string, role: r.role as string,
+  street: r.street as string, city: r.city as string, place: r.place as string, phone: r.phone as string,
+  fax: r.fax as string, email: (r.email as string) ?? '', taxNo: r.tax_no as string, bsnr: r.bsnr as string,
+  lanr: r.lanr as string, bankName: r.bank_name as string, accountHolder: r.account_holder as string,
+  iban: r.iban as string, bic: r.bic as string
+})
+const toCustomer = (r: Row): Customer => ({
+  id: r.id as number, salutation: r.salutation as string, firstName: r.first_name as string,
+  lastName: r.last_name as string, street: r.street as string, city: r.city as string, diagnosis: r.diagnosis as string
+})
+const toCatalog = (r: Row): CatalogItem => ({
+  id: r.id as number, code: r.code as string, schedule: r.schedule as CatalogItem['schedule'], text: r.text as string,
+  points: r.points as number | null, defaultFactor: r.default_factor as string | null, fixedCents: r.fixed_cents as number | null
+})
+
+export interface InvoiceSummary {
+  id: number
+  number: string
+  date: string
+  status: string
+  kind: string
+  customerName: string
+}
+
+export class Repo {
+  readonly db: DatabaseSync
+
+  constructor(file: string) {
+    this.db = new DatabaseSync(file)
+    this.db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;')
+    this.db.exec(SCHEMA)
+    this.migrate()
+    this.seedIfEmpty()
+  }
+
+  /** Ergänzt Spalten in bestehenden Datenbanken. */
+  private migrate(): void {
+    const cols = new Set((this.db.prepare('PRAGMA table_info(invoice)').all() as Row[]).map((r) => r.name as string))
+    const add = (name: string, type: string) => { if (!cols.has(name)) this.db.exec(`ALTER TABLE invoice ADD COLUMN ${name} ${type}`) }
+    add('kind', "TEXT NOT NULL DEFAULT 'invoice'")
+    add('ref_number', 'TEXT')
+    add('finalized_at', 'TEXT')
+    add('paid_at', 'TEXT')
+    add('pdf_path', 'TEXT')
+  }
+
+  /** Transaktion über SAVEPOINT, daher auch verschachtelt nutzbar. */
+  private tx<T>(fn: () => T): T {
+    const name = `sp${++this.txDepth}`
+    this.db.exec(`SAVEPOINT ${name}`)
+    try {
+      const out = fn()
+      this.db.exec(`RELEASE ${name}`)
+      return out
+    } catch (e) {
+      this.db.exec(`ROLLBACK TO ${name}`)
+      this.db.exec(`RELEASE ${name}`)
+      throw e
+    } finally {
+      this.txDepth--
+    }
+  }
+  private txDepth = 0
+
+  close(): void {
+    this.db.close()
+  }
+
+  private setting(key: string, fallback: string): string {
+    const r = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as Row | undefined
+    return (r?.value as string) ?? fallback
+  }
+
+  private setSetting(key: string, value: string): void {
+    this.db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value)
+  }
+
+  private seedIfEmpty(): void {
+    const n = (this.db.prepare('SELECT COUNT(*) AS n FROM issuer').get() as Row).n as number
+    if (n > 0) return
+    const i = seedIssuer
+    const issuerId = Number(this.db.prepare(
+      `INSERT INTO issuer(practice,name,role,street,city,place,phone,fax,email,tax_no,bsnr,lanr,bank_name,account_holder,iban,bic)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(i.practice, i.name, i.role, i.street, i.city, i.place, i.phone, i.fax, i.email, i.taxNo, i.bsnr, i.lanr,
+      i.bankName, i.accountHolder, i.iban, i.bic).lastInsertRowid)
+    for (const c of seedCatalog) this.upsertCatalogItem(c)
+    const c = seedCustomer
+    const customerId = Number(this.db.prepare(
+      'INSERT INTO customer(salutation,first_name,last_name,street,city,diagnosis) VALUES(?,?,?,?,?,?)'
+    ).run(c.salutation, c.firstName, c.lastName, c.street, c.city, c.diagnosis).lastInsertRowid)
+    this.setSetting('number_pattern', '{n}-{yyyy}')
+    this.setSetting('number_counter', '1')
+    this.setSetting('number_year', '2026')
+    this.createInvoice({ date: '2026-12-09', issuerId, customerId, diagnosis: c.diagnosis, lines: seedLines })
+  }
+
+  /** Vergibt die nächste Nummer und legt einen Entwurf an. */
+  createInvoice(input: { date: string; issuerId: number; customerId: number; diagnosis: string; lines: InvoiceLine[]; layoutId?: string; dueDays?: number }): number {
+    const pattern = this.setting('number_pattern', '{n}-{yyyy}')
+    const counter = nextCounter(Number(this.setting('number_counter', '0')), Number(this.setting('number_year', '0')), input.date, pattern)
+    const number = formatInvoiceNumber(pattern, counter, input.date)
+    return this.tx(() => {
+      const id = Number(this.db.prepare(
+        'INSERT INTO invoice(number,date,due_days,layout_id,diagnosis,issuer_id,customer_id) VALUES(?,?,?,?,?,?,?)'
+      ).run(number, input.date, input.dueDays ?? 14, input.layoutId ?? 'modern', input.diagnosis, input.issuerId, input.customerId).lastInsertRowid)
+      this.replaceLines(id, input.lines)
+      this.setSetting('number_counter', String(counter))
+      this.setSetting('number_year', input.date.slice(0, 4))
+      return id
+    })
+  }
+
+  replaceLines(invoiceId: number, lines: InvoiceLine[]): void {
+    this.db.prepare('DELETE FROM invoice_line WHERE invoice_id = ?').run(invoiceId)
+    const ins = this.db.prepare(
+      'INSERT INTO invoice_line(invoice_id,pos,service_date,code,text,points,factor,fixed_cents,justification) VALUES(?,?,?,?,?,?,?,?,?)'
+    )
+    lines.forEach((l, pos) => ins.run(invoiceId, pos, l.serviceDate, l.code, l.text, l.points, l.factor, l.fixedCents, l.justification ?? null))
+  }
+
+  /** Speichert Kopf und Positionen eines Entwurfs. Fertige Rechnungen sind gesperrt. */
+  updateDraft(inv: Pick<Invoice, 'id' | 'date' | 'dueDays' | 'diagnosis' | 'layoutId' | 'lines'> & { customer?: Customer }): void {
+    const cur = this.db.prepare('SELECT status FROM invoice WHERE id = ?').get(inv.id) as Row | undefined
+    if (!cur) throw new Error(`Rechnung ${inv.id} nicht gefunden`)
+    if (cur.status !== 'draft') throw new Error('Fertige Rechnungen können nicht mehr geändert werden')
+    this.tx(() => {
+      this.db.prepare('UPDATE invoice SET date=?, due_days=?, diagnosis=?, layout_id=? WHERE id=?')
+        .run(inv.date, inv.dueDays, inv.diagnosis, inv.layoutId, inv.id)
+      this.replaceLines(inv.id, inv.lines)
+      if (inv.customer) this.updateCustomer({ ...inv.customer, diagnosis: inv.diagnosis })
+    })
+  }
+
+  /** Erster (Standard-)Rechnungssteller. */
+  getIssuer(): Issuer {
+    return toIssuer(this.db.prepare('SELECT * FROM issuer ORDER BY id LIMIT 1').get() as Row)
+  }
+
+  updateIssuer(i: Issuer): void {
+    this.db.prepare(
+      `UPDATE issuer SET practice=?, name=?, role=?, street=?, city=?, place=?, phone=?, fax=?, email=?, tax_no=?, bsnr=?, lanr=?,
+         bank_name=?, account_holder=?, iban=?, bic=? WHERE id=?`
+    ).run(i.practice, i.name, i.role, i.street, i.city, i.place, i.phone, i.fax, i.email, i.taxNo, i.bsnr, i.lanr,
+      i.bankName, i.accountHolder, i.iban, i.bic, i.id)
+  }
+
+  createCustomer(c: Omit<Customer, 'id'>): number {
+    return Number(this.db.prepare(
+      'INSERT INTO customer(salutation,first_name,last_name,street,city,diagnosis) VALUES(?,?,?,?,?,?)'
+    ).run(c.salutation, c.firstName, c.lastName, c.street, c.city, c.diagnosis).lastInsertRowid)
+  }
+
+  updateCustomer(c: Customer): void {
+    this.db.prepare('UPDATE customer SET salutation=?, first_name=?, last_name=?, street=?, city=?, diagnosis=? WHERE id=?')
+      .run(c.salutation, c.firstName, c.lastName, c.street, c.city, c.diagnosis, c.id)
+  }
+
+  private now(): string {
+    return new Date().toISOString()
+  }
+
+  /** Prüft, ob ein Entwurf abgeschlossen werden kann. Liefert eine Liste von Problemen (leer = ok). */
+  checkFinalizable(inv: Invoice): string[] {
+    const problems: string[] = []
+    if (inv.lines.length === 0) problems.push('Die Rechnung hat keine Positionen.')
+    if (!inv.customer.lastName.trim()) problems.push('Der Name des Empfängers fehlt.')
+    if (!inv.customer.street.trim() || !inv.customer.city.trim()) problems.push('Die Anschrift des Empfängers ist unvollständig.')
+    inv.lines.forEach((l, i) => {
+      if (!l.text.trim()) problems.push(`Position ${i + 1}: Leistungstext fehlt.`)
+      if (l.fixedCents == null && (l.points == null || !l.factor)) problems.push(`Position ${i + 1}: Punkte und Faktor oder Festpreis fehlen.`)
+    })
+    return problems
+  }
+
+  /** Schließt einen Entwurf ab: Inhalt wird als Snapshot eingefroren und ist danach nicht mehr änderbar. */
+  finalize(id: number): Invoice {
+    const inv = this.getInvoice(id)
+    if (inv.status !== 'draft') throw new Error('Nur Entwürfe können abgeschlossen werden')
+    const problems = this.checkFinalizable(inv)
+    if (problems.length) throw new Error(problems.join(' '))
+    const at = this.now()
+    const snap: Invoice = { ...inv, status: 'final', finalizedAt: at }
+    this.db.prepare("UPDATE invoice SET status='final', finalized_at=?, snapshot=? WHERE id=? AND status='draft'").run(at, JSON.stringify(snap), id)
+    return this.getInvoice(id)
+  }
+
+  setPdfPath(id: number, path: string): void {
+    this.db.prepare('UPDATE invoice SET pdf_path=? WHERE id=?').run(path, id)
+  }
+
+  /** Markiert eine abgeschlossene Rechnung als bezahlt (oder nimmt das zurück). */
+  setPaid(id: number, paid: boolean, date?: string): Invoice {
+    const inv = this.getInvoice(id)
+    if (paid && inv.status !== 'final') throw new Error('Nur abgeschlossene, offene Rechnungen können als bezahlt markiert werden')
+    if (!paid && inv.status !== 'paid') throw new Error('Die Rechnung ist nicht als bezahlt markiert')
+    this.db.prepare('UPDATE invoice SET status=?, paid_at=? WHERE id=?').run(paid ? 'paid' : 'final', paid ? (date ?? this.now().slice(0, 10)) : null, id)
+    return this.getInvoice(id)
+  }
+
+  /**
+   * Storniert eine abgeschlossene Rechnung: legt eine abgeschlossene Stornorechnung mit negativen Beträgen an
+   * und markiert das Original als storniert. Liefert die ID der Stornorechnung.
+   */
+  cancel(id: number, today: string): number {
+    const orig = this.getInvoice(id)
+    if (orig.status !== 'final' && orig.status !== 'paid') throw new Error('Nur abgeschlossene Rechnungen können storniert werden')
+    if (orig.kind === 'storno') throw new Error('Eine Stornorechnung kann nicht storniert werden')
+    const lines: InvoiceLine[] = orig.lines.map((l) => ({
+      ...l, points: null, factor: l.factor, fixedCents: -lineCentsSafe(l)
+    }))
+    return this.tx(() => {
+      const sid = this.createInvoice({ date: today, issuerId: orig.issuer.id, customerId: orig.customer.id, diagnosis: orig.diagnosis, lines, layoutId: orig.layoutId, dueDays: 0 })
+      this.db.prepare("UPDATE invoice SET kind='storno', ref_number=? WHERE id=?").run(orig.number, sid)
+      this.finalize(sid)
+      const storno = this.getInvoice(sid)
+      this.db.prepare("UPDATE invoice SET status='cancelled', ref_number=? WHERE id=?").run(storno.number, id)
+      return sid
+    })
+  }
+
+  /** Neue Entwurfsrechnung mit Empfänger und Positionen einer bestehenden Rechnung. */
+  copy(id: number, today: string): number {
+    const src = this.getInvoice(id)
+    const { id: _ignored, ...cust } = src.customer
+    const customerId = this.createCustomer(cust)
+    const lines = src.kind === 'storno' ? [] : src.lines
+    return this.createInvoice({ date: today, issuerId: this.getIssuer().id, customerId, diagnosis: src.diagnosis, lines, layoutId: src.layoutId, dueDays: src.dueDays })
+  }
+
+  listInvoices(): InvoiceSummary[] {
+    return (this.db.prepare(
+      `SELECT i.id, i.number, i.date, i.status, i.kind, c.first_name || ' ' || c.last_name AS customerName
+       FROM invoice i JOIN customer c ON c.id = i.customer_id ORDER BY i.date DESC, i.id DESC`
+    ).all() as Row[]).map((r) => ({ id: r.id as number, number: r.number as string, date: r.date as string, status: r.status as string, kind: r.kind as string, customerName: r.customerName as string }))
+  }
+
+  getInvoice(id: number): Invoice {
+    const r = this.db.prepare('SELECT * FROM invoice WHERE id = ?').get(id) as Row | undefined
+    if (!r) throw new Error(`Rechnung ${id} nicht gefunden`)
+    const live = {
+      status: r.status as Invoice['status'], kind: (r.kind as Invoice['kind']) ?? 'invoice',
+      refNumber: (r.ref_number as string) ?? undefined, finalizedAt: (r.finalized_at as string) ?? undefined,
+      paidAt: (r.paid_at as string) ?? undefined, pdfPath: (r.pdf_path as string) ?? undefined
+    }
+    if (r.snapshot) return { ...(JSON.parse(r.snapshot as string) as Invoice), ...live }
+    const issuer = toIssuer(this.db.prepare('SELECT * FROM issuer WHERE id = ?').get(r.issuer_id as number) as Row)
+    const customer = toCustomer(this.db.prepare('SELECT * FROM customer WHERE id = ?').get(r.customer_id as number) as Row)
+    const lines = (this.db.prepare('SELECT * FROM invoice_line WHERE invoice_id = ? ORDER BY pos').all(id) as Row[]).map((l) => ({
+      serviceDate: l.service_date as string, code: l.code as string, text: l.text as string,
+      points: l.points as number | null, factor: l.factor as string | null, fixedCents: l.fixed_cents as number | null,
+      justification: (l.justification as string) ?? undefined
+    }))
+    return {
+      id, number: r.number as string, date: r.date as string, dueDays: r.due_days as number,
+      layoutId: r.layout_id as string, diagnosis: (r.diagnosis as string) ?? '',
+      issuer, customer, lines, ...live
+    }
+  }
+
+  listCatalog(): CatalogItem[] {
+    return (this.db.prepare('SELECT * FROM catalog_item ORDER BY schedule, CAST(code AS INTEGER), code').all() as Row[]).map(toCatalog)
+  }
+
+  upsertCatalogItem(c: Omit<CatalogItem, 'id'>): void {
+    this.db.prepare(
+      `INSERT INTO catalog_item(code,schedule,text,points,default_factor,fixed_cents) VALUES(?,?,?,?,?,?)
+       ON CONFLICT(schedule, code) DO UPDATE SET text=excluded.text, points=excluded.points,
+         default_factor=excluded.default_factor, fixed_cents=excluded.fixed_cents`
+    ).run(c.code, c.schedule, c.text, c.points, c.defaultFactor, c.fixedCents)
+  }
+
+  deleteCatalogItem(id: number): void {
+    this.db.prepare('DELETE FROM catalog_item WHERE id = ?').run(id)
+  }
+}

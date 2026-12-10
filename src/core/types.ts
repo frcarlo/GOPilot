@@ -1,0 +1,72 @@
+export interface Issuer {
+  id: number
+  practice: string
+  name: string
+  role: string
+  street: string
+  city: string
+  place: string
+  phone: string
+  fax: string
+  email: string
+  taxNo: string
+  bsnr: string
+  lanr: string
+  bankName: string
+  accountHolder: string
+  iban: string
+  bic: string
+}
+
+export interface Customer {
+  id: number
+  salutation: string
+  firstName: string
+  lastName: string
+  street: string
+  city: string
+  diagnosis: string
+}
+
+/** Eintrag im Leistungskatalog (GOP/GOÄ-Ziffer oder Festpreis). */
+export interface CatalogItem {
+  id: number
+  code: string
+  schedule: 'GOP' | 'GOÄ' | 'FREI'
+  text: string
+  points: number | null
+  defaultFactor: string | null
+  fixedCents: number | null
+}
+
+export interface InvoiceLine {
+  serviceDate: string // ISO yyyy-mm-dd
+  code: string
+  text: string
+  points: number | null
+  factor: string | null // Dezimalstring, z. B. "2.3"
+  fixedCents: number | null
+  justification?: string // Begründung bei Faktor > 2,3
+}
+
+export type InvoiceStatus = 'draft' | 'final' | 'paid' | 'cancelled'
+
+export interface Invoice {
+  id: number
+  number: string
+  date: string // ISO
+  dueDays: number
+  status: InvoiceStatus
+  /** 'storno' = Stornorechnung, die eine andere Rechnung aufhebt */
+  kind?: 'invoice' | 'storno'
+  /** Bei Storno: Nummer der aufgehobenen Rechnung. Bei storniertem Original: Nummer der Stornorechnung. */
+  refNumber?: string
+  finalizedAt?: string
+  paidAt?: string
+  pdfPath?: string
+  layoutId: string
+  diagnosis: string
+  issuer: Issuer
+  customer: Customer
+  lines: InvoiceLine[]
+}

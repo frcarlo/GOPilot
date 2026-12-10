@@ -1,0 +1,9 @@
+const P = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true }
+
+export const IconInvoice = () => <svg {...P}><path d="M6 3h9l3 3v15H6z" /><path d="M9 9h6M9 13h6M9 17h4" /></svg>
+export const IconCatalog = () => <svg {...P}><path d="M4 5h16M4 12h16M4 19h16" /><circle cx="8" cy="5" r="0.5" /><circle cx="8" cy="12" r="0.5" /><circle cx="8" cy="19" r="0.5" /></svg>
+export const IconSettings = () => <svg {...P}><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5" /></svg>
+export const IconPlus = () => <svg {...P} width={16} height={16}><path d="M12 5v14M5 12h14" /></svg>
+export const IconPdf = () => <svg {...P} width={16} height={16}><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+export const IconTrash = () => <svg {...P} width={15} height={15}><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" /></svg>
+export const IconCheck = () => <svg {...P} width={16} height={16}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>

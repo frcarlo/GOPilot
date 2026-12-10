@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Rechnung {{invoice.number}}</title>
+<style>
+{{{css}}}
+{{{pageCss}}}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header>
+    <div class="brand">
+      <div><b>{{issuer.practice}}</b><span>{{issuer.name}} · {{issuer.role}}</span></div>
+    </div>
+    <div class="hdr-r">{{issuer.street}}<br>{{issuer.city}}{{#if issuer.phone}}<br>Tel. {{issuer.phone}}{{/if}}{{#if issuer.email}}<br>{{issuer.email}}{{/if}}</div>
+  </header>
+
+  <div class="top">
+    <div class="addr">
+      <div class="sender">{{issuer.name}} · {{issuer.street}} · {{issuer.city}}</div>
+      {{#if customer.salutation}}{{customer.salutation}}<br>{{/if}}{{customer.firstName}} {{customer.lastName}}<br>{{customer.street}}<br>{{customer.city}}
+    </div>
+    <div class="info">
+      <div><span>Rechnungsnr.</span><b>{{invoice.number}}</b></div>
+      <div><span>Rechnungsdatum</span>{{date invoice.date}}</div>
+      <div><span>Zeitraum</span>{{date totals.periodFrom}} – {{date totals.periodTo}}</div>
+      {{#show blocks.diagnosis}}{{#if invoice.diagnosis}}<div><span>{{blocks.diagnosis.label}}</span>{{invoice.diagnosis}}</div>{{/if}}{{/show}}
+      {{#if isStorno}}<div class="due"><span>Storno zu</span>{{invoice.refNumber}}</div>{{else}}<div class="due"><span>Fällig am</span>{{date totals.dueDate}}</div>{{/if}}
+    </div>
+  </div>
+
+  {{#if isStorno}}
+  <h1>Stornorechnung {{invoice.number}}</h1>
+  <p class="sub">Diese Stornorechnung hebt die Rechnung {{invoice.refNumber}} vollständig auf. Folgende Positionen werden storniert:</p>
+  {{else}}
+  <h1>Rechnung {{invoice.number}}</h1>
+  <p class="sub">{{texts.intro}}</p>
+  {{/if}}
+
+  <table>
+    <thead><tr><th>Datum</th><th>GOP</th><th>Leistung</th><th class="num">Faktor</th><th class="num">Betrag</th></tr></thead>
+    <tbody>
+    {{#each totals.groups}}
+      {{#each lines}}
+      <tr class="{{#if @first}}grp{{/if}}">
+        <td>{{#if @first}}{{date ../serviceDate}}{{/if}}</td>
+        <td>{{code}}</td>
+        <td>{{text}}{{#if justification}}<div class="just">Begründung: {{justification}}</div>{{/if}}</td>
+        <td class="num">{{factor factor}}</td>
+        <td class="num">{{eur cents}}</td>
+      </tr>
+      {{/each}}
+    {{/each}}
+    </tbody>
+  </table>
+
+  <div class="keep">
+    <div class="sum">
+      <div><span>{{totals.sessionCount}} Sitzungen, {{totals.lineCount}} Positionen</span><span>{{eur totals.totalCents}}</span></div>
+      <div class="tot"><span>{{#if isStorno}}Stornobetrag{{else}}Rechnungsbetrag{{/if}}</span><span>{{eur totals.totalCents}}</span></div>
+    </div>
+    {{#show blocks.taxNote}}<p class="note">{{texts.taxNote}}</p>{{/show}}
+  </div>
+
+  {{#if isStorno}}
+  <div class="pay"><div><p><b>Bitte keine Zahlung leisten.</b></p><p>Bereits gezahlte Beträge zur Rechnung {{invoice.refNumber}} werden erstattet.</p></div></div>
+  {{else}}{{#show blocks.payment}}
+  <div class="pay">
+    {{#show blocks.girocode}}{{{qrSvg}}}{{/show}}
+    <div>
+      <p><b>{{texts.payment}}</b></p>
+      <p><span class="k">Empfänger</span>{{issuer.accountHolder}}</p>
+      <p><span class="k">IBAN</span>{{issuer.iban}}</p>
+      <p><span class="k">BIC / Bank</span>{{issuer.bic}} · {{issuer.bankName}}</p>
+      <p><span class="k">Verwendungszweck</span>{{remittance}}</p>
+      {{#show blocks.girocode}}<p class="hint">{{texts.qrHint}}</p>{{/show}}
+    </div>
+  </div>
+  {{/show}}{{/if}}
+
+  <div class="close">{{texts.closing}}<div class="sig">{{issuer.name}}</div><div class="muted">{{issuer.role}}</div></div>
+
+  <footer>
+    <div><b>{{issuer.practice}}</b><br>{{issuer.name}}<br>{{issuer.street}}, {{issuer.city}}</div>
+    <div><b>Kontakt</b>{{#if issuer.phone}}<br>Tel. {{issuer.phone}}{{/if}}{{#if issuer.fax}}<br>Fax {{issuer.fax}}{{/if}}{{#if issuer.email}}<br>{{issuer.email}}{{/if}}</div>
+    <div><b>Bankverbindung</b><br>{{issuer.bankName}}<br>IBAN {{issuer.iban}}</div>
+    <div><b>Steuer und Abrechnung</b><br>Steuernr. {{issuer.taxNo}}<br>BSNR {{issuer.bsnr}} · LANR {{issuer.lanr}}</div>
+  </footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import { gopCents, parseFactor, formatEur } from './money'
+import { computeTotals } from './calc'
+import { formatInvoiceNumber, nextCounter } from './numbering'
+import { epcPayload } from './epc'
+import { searchCatalog, parseCatalogCsv } from './catalog'
+import { cssString, fillText } from './render'
+import { seedCatalog, seedCustomer, seedIssuer, seedLines } from './seed'
+import type { Invoice } from './types'
+import { isValidIban, formatIban, isValidBic } from './iban'
+
+const sample: Invoice = {
+  id: 1, number: '2-2026', date: '2026-12-09', dueDays: 14, status: 'draft', layoutId: 'modern', diagnosis: 'F xy',
+  issuer: { id: 1, ...seedIssuer }, customer: { id: 1, ...seedCustomer }, lines: seedLines
+}
+
+describe('GOP-Berechnung', () => {
+  it('rechnet die Beträge aus der Vorlage exakt nach', () => {
+    expect(gopCents(750, '2.3')).toBe(10055) // GOP 870
+    expect(gopCents(250, '2.3')).toBe(3352) // GOP 801
+    expect(gopCents(750, '2,3')).toBe(10055)
+  })
+  it('liest Faktoren', () => {
+    expect(parseFactor('1')).toBe(100)
+    expect(parseFactor('3.5')).toBe(350)
+    expect(parseFactor('1,15')).toBe(115)
+    expect(() => parseFactor('abc')).toThrow()
+  })
+  it('summiert 8 Sitzungen korrekt (Vorlage hatte 869,44 €)', () => {
+    const t = computeTotals(sample)
+    expect(t.totalCents).toBe(107256)
+    expect(formatEur(t.totalCents)).toBe('1.072,56 €')
+    expect(t.sessionCount).toBe(8)
+    expect(t.lineCount).toBe(16)
+    expect(t.dueDate).toBe('2026-12-23')
+    expect(t.periodFrom).toBe('2026-06-23')
+    expect(t.periodTo).toBe('2026-12-03')
+  })
+  it('nimmt Festpreise unverändert', () => {
+    const t = computeTotals({ ...sample, lines: [{ serviceDate: '2026-01-01', code: 'X', text: 'Bericht', points: null, factor: null, fixedCents: 5000 }] })
+    expect(t.totalCents).toBe(5000)
+  })
+})
+
+describe('Rechnungsnummer', () => {
+  it('formatiert Muster', () => {
+    expect(formatInvoiceNumber('{n}-{yyyy}', 2, '2026-12-09')).toBe('2-2026')
+    expect(formatInvoiceNumber('RE-{yy}{mm}-{n:3}', 7, '2026-03-01')).toBe('RE-2603-007')
+  })
+  it('beginnt im neuen Jahr bei 1', () => {
+    expect(nextCounter(14, 2026, '2027-01-02', '{n}-{yyyy}')).toBe(1)
+    expect(nextCounter(14, 2026, '2026-12-30', '{n}-{yyyy}')).toBe(15)
+    expect(nextCounter(14, 2026, '2027-01-02', 'R{n}')).toBe(15)
+  })
+})
+
+describe('GiroCode', () => {
+  it('erzeugt EPC-Inhalt', () => {
+    const p = epcPayload({ bic: 'COBADEFFXXX', name: 'Max Mustermann', iban: 'DE89 3704 0044 0532 0130 00', amountCents: 107256, remittance: 'Rechnung 2-2026' })
+    expect(p.split('\n')).toEqual(['BCD', '002', '1', 'SCT', 'COBADEFFXXX', 'Max Mustermann', 'DE89370400440532013000', 'EUR1072.56', '', '', 'Rechnung 2-2026'])
+  })
+  it('lehnt falsche IBAN ab', () => {
+    expect(() => epcPayload({ bic: '', name: 'X', iban: 'XX', amountCents: 1, remittance: '' })).toThrow()
+  })
+})
+
+describe('Katalog', () => {
+  const items = seedCatalog.map((c, i) => ({ id: i + 1, ...c }))
+  it('findet per Ziffer und per Text', () => {
+    expect(searchCatalog(items, '87')[0].code).toBe('870')
+    expect(searchCatalog(items, 'befund')[0].code).toBe('801')
+    expect(searchCatalog(items, 'psych befund').length).toBe(1)
+    expect(searchCatalog(items, 'zzz')).toEqual([])
+  })
+  it('importiert CSV', () => {
+    const rows = parseCatalogCsv('Ziffer;Ordnung;Text;Punkte;Faktor;Festpreis\n870;GOP;Einzeltherapie;750;2,3;\nB1;FREI;Bericht;;;50,00')
+    expect(rows[0]).toMatchObject({ code: '870', points: 750, defaultFactor: '2.3', fixedCents: null })
+    expect(rows[1]).toMatchObject({ code: 'B1', schedule: 'FREI', fixedCents: 5000 })
+  })
+})
+
+describe('Text und CSS', () => {
+  it('füllt Platzhalter', () => {
+    expect(fillText('Sehr geehrte {{anrede}} {{name}}', { anrede: 'Frau', name: 'Muster' })).toBe('Sehr geehrte Frau Muster')
+  })
+  it('quotet CSS-Strings sicher', () => {
+    expect(cssString(["O'Neil", '</style>'])).toBe("'O\\'Neil' '\\A ' '\\3C /style>'")
+  })
+})
+
+describe('Bankdaten', () => {
+  it('prüft IBAN und BIC', () => {
+    expect(isValidIban('DE89 3704 0044 0532 0130 00')).toBe(true)
+    expect(isValidIban('DE02120300000000202051')).toBe(true)
+    expect(isValidIban('DE89 3704 0044 0532 0130 01')).toBe(false)
+    expect(isValidIban('DE71 3625')).toBe(false)
+    expect(formatIban('de02120300000000202051')).toBe('DE02 1203 0000 0000 2020 51')
+    expect(isValidBic('COBADEFFXXX')).toBe(true)
+    expect(isValidBic('BYLADEM1001')).toBe(true)
+    expect(isValidBic('XYZ')).toBe(false)
+  })
+})
