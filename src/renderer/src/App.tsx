@@ -185,7 +185,7 @@ export function App() {
   return (
     <div className="app">
       <aside>
-        <div className="brand">Bill<span>UI</span></div>
+        <div className="brand">GOP<span>ilot</span></div>
         <nav aria-label="Bereiche">
           {nav.map(([t, label, Icon]) => (
             <button key={t} className={`nav-item${tab === t ? ' on' : ''}`} aria-current={tab === t ? 'page' : undefined} onClick={() => switchTab(t)}>
