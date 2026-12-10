@@ -12,12 +12,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "sample": "tsx scripts/render-sample.ts",
-    "dist:win": "electron-vite build && electron-builder --win",
-    "dist:linux": "electron-vite build && electron-builder --linux",
+    "dist:win": "electron-vite build && electron-builder --win --publish never",
+    "dist:linux": "electron-vite build && electron-builder --linux --publish never",
     "postinstall": "node scripts/ensure-electron.mjs",
     "predev": "node scripts/ensure-electron.mjs",
-    "dist:win:portable": "electron-vite build && electron-builder --win portable --x64",
-    "dist:mac": "electron-vite build && electron-builder --mac"
+    "dist:win:portable": "electron-vite build && electron-builder --win portable --x64 --publish never",
+    "dist:mac": "electron-vite build && electron-builder --mac --publish never"
   },
   "dependencies": {
     "handlebars": "^4.7.10",
