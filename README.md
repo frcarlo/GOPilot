@@ -61,6 +61,14 @@ Die Fußzeile im PDF kommt aus den `@page`-Randboxen (siehe `pageFooterCss` in `
 ## Leistungskatalog
 
 Tab „Katalog“: Ziffern anlegen, ändern, löschen oder per CSV importieren (`docs/katalog-beispiel.csv`).
+
+Mitgeliefert ist ein Standardkatalog mit 42 Ziffern für Psychologische Psychotherapeut:innen
+(`src/core/gop-catalog.ts`, als CSV in `docs/gop-katalog.csv`). Die GOP erlaubt die Abschnitte B und G der GOÄ
+(§ 1 Abs. 2 GOP). Enthalten sind Beratung, Berichte und Gutachten, Zuschläge A bis D, Schreibgebühren (95, 96),
+801 bis 817, Hypnose und übende Verfahren, Testverfahren (855 bis 857, Faktor 1,8), biographische Anamnese (860)
+sowie TP, AP und VT einzeln und in Gruppen. Die Punktzahlen sind gegen veröffentlichte Beträge geprüft (Tests in
+`src/core/core.test.ts`). Fehlende Ziffern werden in bestehenden Datenbanken einmalig ergänzt, eigene Texte bleiben erhalten.
+Die Texte sind gekürzt. Maßgeblich ist die amtliche Leistungslegende der GOÄ.
 In den Positionen schlägt das Feld „Ziffer“ beim Tippen passende Einträge vor (Ziffer oder Text, Pfeiltasten + Enter)
 und übernimmt Text, Punkte und Standardfaktor.
 

@@ -1,0 +1,43 @@
+Ziffer;Ordnung;Text;Punkte;Faktor;Festpreis
+1;GOP;Beratung, auch telefonisch;80;2,3;
+2;GOP;Ausstellung von Wiederholungsrezepten, Überweisungen, Befundübermittlung durch Praxispersonal;30;1,8;
+3;GOP;Eingehende Beratung (mind. 10 Min.), nur als einzige Leistung;150;2,3;
+4;GOP;Fremdanamnese und/oder Unterweisung und Führung der Bezugsperson(en);220;2,3;
+15;GOP;Einleitung und Koordination flankierender therapeutischer und sozialer Maßnahmen bei chronisch Kranken;300;2,3;
+20;GOP;Beratungsgespräch in Gruppen chronisch Kranker, je Teilnehmer (mind. 50 Min.);120;2,3;
+34;GOP;Erörterung der Auswirkungen einer Krankheit auf die Lebensgestaltung (mind. 20 Min.);300;2,3;
+55;GOP;Begleitung eines Patienten zur stationären Einweisung;500;2,3;
+56;GOP;Verweilen ohne Unterbrechung aus medizinischen Gründen, je angefangene halbe Stunde;180;1,8;
+60;GOP;Konsiliarische Erörterung zwischen zwei oder mehr Therapeuten, je Teilnehmer;120;2,3;
+70;GOP;Kurze Bescheinigung oder kurzes Zeugnis;40;2,3;
+75;GOP;Ausführlicher schriftlicher Krankheits- und Befundbericht;130;2,3;
+80;GOP;Schriftliche gutachtliche Äußerung;300;2,3;
+85;GOP;Schriftliche gutachtliche Äußerung mit außergewöhnlich hohem Aufwand, je angefangene Stunde;500;2,3;
+95;GOP;Schreibgebühr, je angefangene DIN-A4-Seite;;;3,50
+96;GOP;Schreibgebühr, je Kopie;;;0,17
+A;GOP;Zuschlag für Leistungen außerhalb der Sprechstunde;70;1,0;
+B;GOP;Zuschlag für Leistungen zwischen 20 und 22 Uhr oder 6 und 8 Uhr außerhalb der Sprechstunde;180;1,0;
+C;GOP;Zuschlag für Leistungen zwischen 22 und 6 Uhr;320;1,0;
+D;GOP;Zuschlag für Leistungen an Samstagen, Sonn- oder Feiertagen;220;1,0;
+801;GOP;Erhebung eines aktuellen psychischen Befundes;250;2,3;
+804;GOP;Behandlung durch eingehendes therapeutisches Gespräch;150;2,3;
+806;GOP;Behandlung durch gezielte Exploration und eingehendes therapeutisches Gespräch (mind. 20 Min.);250;2,3;
+807;GOP;Erhebung einer biographischen Anamnese bei Kindern oder Jugendlichen unter Einschaltung der Bezugspersonen;400;2,3;
+808;GOP;Einleitung oder Verlängerung der tiefenpsychologisch fundierten oder analytischen Psychotherapie (Antrag);400;2,3;
+812;GOP;Notfallbehandlung bei akuter Dekompensation oder Suizidversuch;500;2,3;
+817;GOP;Eingehende Beratung der Bezugsperson(en) psychisch gestörter Kinder oder Jugendlicher;180;2,3;
+835;GOP;Einmalige, nicht berichtende Fremdanamnese über einen psychisch Kranken oder verhaltensgestörtes Kind;64;2,3;
+845;GOP;Behandlung einer Einzelperson durch Hypnose;150;2,3;
+846;GOP;Übende Verfahren (z. B. Autogenes Training), Einzelbehandlung (mind. 20 Min.);150;2,3;
+847;GOP;Übende Verfahren in Gruppen (höchstens 12 Teilnehmer), je Teilnehmer (mind. 20 Min.);45;2,3;
+849;GOP;Psychotherapeutische Behandlung bei psychoreaktiven, psychosomatischen oder neurotischen Störungen (mind. 20 Min.);230;2,3;
+855;GOP;Anwendung und Auswertung projektiver Testverfahren mit schriftlicher Aufzeichnung, insgesamt;722;1,8;
+856;GOP;Anwendung und Auswertung standardisierter Intelligenz- und Entwicklungstests mit schriftlicher Aufzeichnung, insgesamt;361;1,8;
+857;GOP;Anwendung und Auswertung orientierender Testuntersuchungen, insgesamt;116;1,8;
+860;GOP;Erhebung einer biographischen Anamnese mit schriftlicher Aufzeichnung zur Indikationsstellung;920;2,3;
+861;GOP;Tiefenpsychologisch fundierte Psychotherapie, Einzelbehandlung (mind. 50 Min.);690;2,3;
+862;GOP;Tiefenpsychologisch fundierte Psychotherapie, Gruppenbehandlung (höchstens 8 Teilnehmer), je Teilnehmer (mind. 100 Min.);345;2,3;
+863;GOP;Analytische Psychotherapie, Einzelbehandlung (mind. 50 Min.);690;2,3;
+864;GOP;Analytische Psychotherapie, Gruppenbehandlung (höchstens 8 Teilnehmer), je Teilnehmer (mind. 100 Min.);345;2,3;
+870;GOP;Verhaltenstherapie, Einzelbehandlung (mind. 50 Min., ggf. Unterteilung in zwei Einheiten von mind. 25 Min.);750;2,3;
+871;GOP;Verhaltenstherapie, Gruppenbehandlung (höchstens 8 Teilnehmer), je Teilnehmer (mind. 50 Min.);150;2,3;

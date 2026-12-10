@@ -5,6 +5,7 @@ import { formatInvoiceNumber, nextCounter } from './numbering'
 import { epcPayload } from './epc'
 import { searchCatalog, parseCatalogCsv } from './catalog'
 import { cssString, fillText } from './render'
+import { catalogToCsv } from './gop-catalog'
 import { seedCatalog, seedCustomer, seedIssuer, seedLines } from './seed'
 import type { Invoice } from './types'
 import { isValidIban, formatIban, isValidBic } from './iban'
@@ -68,9 +69,34 @@ describe('Katalog', () => {
   const items = seedCatalog.map((c, i) => ({ id: i + 1, ...c }))
   it('findet per Ziffer und per Text', () => {
     expect(searchCatalog(items, '87')[0].code).toBe('870')
-    expect(searchCatalog(items, 'befund')[0].code).toBe('801')
-    expect(searchCatalog(items, 'psych befund').length).toBe(1)
+    expect(searchCatalog(items, 'psychischen befund')[0].code).toBe('801')
+    expect(searchCatalog(items, 'verhaltenstherapie').map((i) => i.code)).toEqual(['870', '871'])
     expect(searchCatalog(items, 'zzz')).toEqual([])
+  })
+  it('Standardkatalog: Beträge wie veröffentlicht (2,3- bzw. 1,8-fach)', () => {
+    const euro = (code: string) => {
+      const c = items.find((i) => i.code === code)!
+      return c.fixedCents ?? gopCents(c.points!, c.defaultFactor!)
+    }
+    // Hallesche GOP-Übersicht bzw. IWW (801–849)
+    expect(euro('1')).toBe(1072)
+    expect(euro('801')).toBe(3352)
+    expect(euro('804')).toBe(2011)
+    expect(euro('806')).toBe(3352)
+    expect(euro('807')).toBe(5362)
+    expect(euro('812')).toBe(6703)
+    expect(euro('817')).toBe(2413)
+    expect(euro('849')).toBe(3083)
+    expect(euro('855')).toBe(7575) // Hallesche: 75,74 (rundet erst den 1,0-Betrag)
+    expect(euro('857')).toBe(1217)
+    expect(euro('860')).toBe(12334) // Hallesche: 123,33 (gleicher Rundungseffekt)
+    expect(euro('861')).toBe(9250) // Hallesche: 92,51 (gleicher Rundungseffekt)
+    expect(euro('870')).toBe(10055)
+    expect(euro('95')).toBe(350)
+    expect(new Set(items.map((i) => i.code)).size).toBe(items.length)
+  })
+  it('Standardkatalog als CSV lässt sich wieder importieren', () => {
+    expect(parseCatalogCsv(catalogToCsv(seedCatalog))).toEqual(seedCatalog)
   })
   it('importiert CSV', () => {
     const rows = parseCatalogCsv('Ziffer;Ordnung;Text;Punkte;Faktor;Festpreis\n870;GOP;Einzeltherapie;750;2,3;\nB1;FREI;Bericht;;;50,00')

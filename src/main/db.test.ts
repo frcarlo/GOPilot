@@ -11,7 +11,9 @@ describe('Datenbank', () => {
     const inv = repo.getInvoice(list[0].id)
     expect(inv.lines).toHaveLength(16)
     expect(computeTotals(inv).totalCents).toBe(107256)
-    expect(repo.listCatalog().map((c) => c.code)).toEqual(['801', '870'])
+    const codes = repo.listCatalog().map((c) => c.code)
+    expect(codes).toHaveLength(42)
+    expect(codes).toEqual(expect.arrayContaining(['801', '804', '806', '860', '870', '871', '95']))
     repo.close()
   })
   it('vergibt fortlaufende Nummern', () => {

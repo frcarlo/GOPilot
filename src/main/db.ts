@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { CatalogItem, Customer, Invoice, InvoiceLine, Issuer } from '../core/types'
 import { seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
+import { standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
 import { formatInvoiceNumber, nextCounter } from '../core/numbering'
 import { lineCents } from '../core/calc'
 
@@ -71,6 +72,20 @@ export class Repo {
     this.db.exec(SCHEMA)
     this.migrate()
     this.seedIfEmpty()
+    this.ensureStandardCatalog()
+  }
+
+  /** Ergänzt fehlende Ziffern des Standardkatalogs, ohne eigene Einträge zu überschreiben. */
+  private ensureStandardCatalog(): void {
+    if (Number(this.setting('catalog_version', '0')) >= STANDARD_CATALOG_VERSION) return
+    this.tx(() => {
+      const ins = this.db.prepare(
+        `INSERT INTO catalog_item(code,schedule,text,points,default_factor,fixed_cents) VALUES(?,?,?,?,?,?)
+         ON CONFLICT(schedule, code) DO NOTHING`
+      )
+      for (const c of standardCatalog) ins.run(c.code, c.schedule, c.text, c.points, c.defaultFactor, c.fixedCents)
+      this.setSetting('catalog_version', String(STANDARD_CATALOG_VERSION))
+    })
   }
 
   /** Ergänzt Spalten in bestehenden Datenbanken. */
