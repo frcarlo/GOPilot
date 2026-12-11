@@ -150,6 +150,16 @@ table.lines { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .grid tr.clickable:hover { background: var(--hover); }
 .catalog, .settings, .invoices-page { max-width: 1040px; }
 
+/* Erscheinungsbild */
+.appearance { margin-top: 16px; }
+.appearance p { margin: 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 92px; height: 44px; padding: 0 0 5px; border: 2px solid transparent; border-radius: 8px; align-items: flex-end; color: #fff; font-size: 11.5px; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.swatch.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--bg) inset; }
+.color-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.color-row label { width: 130px; }
+.color-pick input[type=color] { padding: 2px; height: 34px; cursor: pointer; }
+
 /* Alle Rechnungen */
 .all-btn { margin: 6px 0 0; width: 100%; display: flex; justify-content: space-between; align-items: center; border: 1px dashed var(--line-strong); background: none; color: var(--accent); font-weight: 600; border-radius: 7px; padding: 7px 10px; }
 .all-btn:hover, .all-btn.on { background: var(--accent-soft); border-style: solid; border-color: transparent; }

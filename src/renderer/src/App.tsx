@@ -9,7 +9,7 @@ import { GopInput } from './GopInput'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
 import { InvoiceTable } from './InvoiceTable'
-import { useTheme, type ThemeMode } from './theme'
+import { useAccent, useTheme, type ThemeMode } from './theme'
 import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconPlus, IconSettings, IconTrash } from './Icons'
 
 type Tab = 'invoice' | 'catalog' | 'settings'
@@ -26,6 +26,7 @@ const EMPTY_PREVIEW = `<!DOCTYPE html><html><body style="margin:0;height:100vh;d
 export function App() {
   const [tab, setTab] = useState<Tab>('invoice')
   const [theme, setTheme] = useTheme()
+  const [accent, setAccent] = useAccent()
   const [list, setList] = useState<InvoiceSummary[]>([])
   const [inv, setInv] = useState<Invoice | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -82,7 +83,7 @@ export function App() {
       window.api.renderHtml(inv).then(setHtml).catch((e) => setHtml(`<p style="font:14px system-ui,sans-serif;padding:2em;color:#b45309">Vorschau nicht möglich: ${cleanError(e)}</p>`))
     }, 250)
     return () => clearTimeout(t)
-  }, [inv])
+  }, [inv, accent])
 
   const editable = inv?.status === 'draft'
   const update = (patch: Partial<Invoice>) => { if (inv) { setInv({ ...inv, ...patch }); setDirty(true) } }
@@ -234,7 +235,7 @@ export function App() {
       </aside>
 
       {tab === 'settings' ? (
-        <main className="single"><Settings onSaved={() => { if (inv && !dirty) void open(inv.id, true) }} /></main>
+        <main className="single"><Settings accent={accent} onAccent={setAccent} onSaved={() => { if (inv && !dirty) void open(inv.id, true) }} /></main>
       ) : tab === 'catalog' ? (
         <main className="single"><Catalog items={catalog} reload={reloadCatalog} /></main>
       ) : showAll ? (

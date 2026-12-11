@@ -43,7 +43,7 @@ const fileName = (inv: Invoice) => `${inv.kind === 'storno' ? 'Storno_' : ''}${i
 async function archivePdf(id: number): Promise<string> {
   const inv = repo.getInvoice(id)
   const path = join(archiveDir(inv.date.slice(0, 4)), fileName(inv))
-  writeFileSync(path, await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId))))
+  writeFileSync(path, await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent() })))
   repo.setPdfPath(id, path)
   return path
 }
@@ -108,6 +108,8 @@ function registerIpc(): void {
     repo.updateIssuer({ ...i, iban: formatIban(i.iban), bic: i.bic.trim().toUpperCase() })
     return repo.getIssuer()
   })
+  ipcMain.handle('accent:get', () => repo.getAccent())
+  ipcMain.handle('accent:set', (_e, hex: string) => repo.setAccent(hex))
   ipcMain.handle('catalog:list', () => repo.listCatalog())
   ipcMain.handle('catalog:upsert', (_e, item: Omit<CatalogItem, 'id'>) => repo.upsertCatalogItem(item))
   ipcMain.handle('catalog:delete', (_e, id: number) => repo.deleteCatalogItem(id))
@@ -119,11 +121,11 @@ function registerIpc(): void {
     return items.length
   })
   ipcMain.handle('layouts:list', () => layouts().map((l) => ({ id: l.config.id, name: l.config.name })))
-  ipcMain.handle('render:html', (_e, inv: Invoice) => renderInvoiceHtml(inv, layoutFor(inv.layoutId)))
+  ipcMain.handle('render:html', (_e, inv: Invoice) => renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent() }))
   ipcMain.handle('pdf:save', async (_e, inv: Invoice) => {
     const res = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), fileName(inv)), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (res.canceled || !res.filePath) return null
-    const html = await renderInvoiceHtml(inv, layoutFor(inv.layoutId))
+    const html = await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent() })
     writeFileSync(res.filePath, await exportPdf(html))
     return res.filePath
   })
@@ -141,7 +143,7 @@ async function smokeTest(outDir: string): Promise<void> {
   await new Promise((r) => setTimeout(r, 2500))
   writeFileSync(join(outDir, 'fenster.png'), (await win!.webContents.capturePage()).toPNG())
   const inv = repo.getInvoice(repo.listInvoices()[0].id)
-  writeFileSync(join(outDir, 'rechnung.pdf'), await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId))))
+  writeFileSync(join(outDir, 'rechnung.pdf'), await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent() })))
   app.quit()
 }
 

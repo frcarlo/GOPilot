@@ -4,6 +4,7 @@ import { seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
 import { standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
 import { formatInvoiceNumber, nextCounter } from '../core/numbering'
 import { lineCents } from '../core/calc'
+import { DEFAULT_ACCENT, normalizeHex } from '../core/color'
 
 const lineCentsSafe = (l: InvoiceLine): number => lineCents(l)
 
@@ -327,6 +328,18 @@ export class Repo {
 
   listCatalog(): CatalogItem[] {
     return (this.db.prepare('SELECT * FROM catalog_item ORDER BY schedule, CAST(code AS INTEGER), code').all() as Row[]).map(toCatalog)
+  }
+
+  /** Primärfarbe für Oberfläche und Rechnung (Hex), Standard Petrol. */
+  getAccent(): string {
+    return this.setting('accent_color', DEFAULT_ACCENT)
+  }
+
+  setAccent(hex: string): string {
+    const h = normalizeHex(hex)
+    if (!h) throw new Error('Ungültige Farbe, bitte als Hex angeben, z. B. #2f6f73')
+    this.setSetting('accent_color', h)
+    return h
   }
 
   upsertCatalogItem(c: Omit<CatalogItem, 'id'>): void {

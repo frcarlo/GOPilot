@@ -152,3 +152,20 @@ describe('Rechnungsübersicht', () => {
     expect(paginate([], 1, 10)).toMatchObject({ rows: [], page: 1, pages: 1 })
   })
 })
+
+describe('Primärfarbe', () => {
+  it('prüft Hex und sichert Kontrast', async () => {
+    const { normalizeHex, accentPalette, contrast, ACCENT_PRESETS, DEFAULT_ACCENT } = await import('./color')
+    expect(normalizeHex('2F6F73')).toBe('#2f6f73')
+    expect(normalizeHex('#abc')).toBe('#aabbcc')
+    expect(normalizeHex('grün')).toBeNull()
+    expect(accentPalette(DEFAULT_ACCENT).light.accent).toBe('#2f6f73') // Standard bleibt unverändert
+    for (const hex of [...ACCENT_PRESETS.map((p) => p.hex), '#ffff00', '#000000', '#7fd3ff']) {
+      const p = accentPalette(hex)
+      expect(contrast(p.light.accent, '#ffffff')).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(p.pdf.accent, '#ffffff')).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(p.dark.accent, '#121a1b')).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(p.dark.onAccent, p.dark.accent)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { accentCss } from '../../core/color'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 const KEY = 'gopilot.theme'
@@ -25,4 +26,18 @@ export function useTheme(): [ThemeMode, (m: ThemeMode) => void] {
   }, [mode])
 
   return [mode, setMode]
+}
+
+/** Primärfarbe aus der Datenbank laden und als CSS-Variablen anwenden (hell und dunkel). */
+export function useAccent(): [string | null, (hex: string) => Promise<void>] {
+  const [accent, setAccentState] = useState<string | null>(null)
+  useEffect(() => { void window.api.getAccent().then(setAccentState) }, [])
+  useEffect(() => {
+    if (!accent) return
+    let el = document.getElementById('accent-css') as HTMLStyleElement | null
+    if (!el) { el = document.createElement('style'); el.id = 'accent-css'; document.head.appendChild(el) }
+    el.textContent = accentCss(accent)
+  }, [accent])
+  const set = async (hex: string) => setAccentState(await window.api.setAccent(hex))
+  return [accent, set]
 }

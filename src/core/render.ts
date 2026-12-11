@@ -6,6 +6,7 @@ import { computeTotals } from './calc'
 import { formatEur, formatFactor } from './money'
 import { formatDate } from './dates'
 import { epcPayload } from './epc'
+import { accentPalette } from './color'
 
 const hb = Handlebars.create()
 hb.registerHelper('eur', (c: number) => formatEur(c))
@@ -35,7 +36,7 @@ export function fillText(text: string, vars: Record<string, string>): string {
   return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => vars[k] ?? m)
 }
 
-export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout): Promise<string> {
+export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, opts: { accent?: string } = {}): Promise<string> {
   const totals = computeTotals(invoice)
   const { issuer, customer } = invoice
   const sal = customer.salutation.trim()
@@ -64,7 +65,7 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout):
   )
   const template = hb.compile(layout.template, { strict: false })
   return template({
-    css: layout.css,
+    css: opts.accent ? `${layout.css}\n:root{--accent:${accentPalette(opts.accent).pdf.accent};--tint:${accentPalette(opts.accent).pdf.tint};}` : layout.css,
     pageCss: pageFooterCss(issuer),
     blocks: layout.config.blocks,
     invoice,
