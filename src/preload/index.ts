@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { CatalogItem, Invoice, Issuer } from '../core/types'
 import type { InvoiceSettings, InvoiceSummary } from '../main/db'
 import type { Design } from '../core/design'
+import type { KeyStatus } from '../main/keystore'
 
 const api = {
   listInvoices: (): Promise<InvoiceSummary[]> => ipcRenderer.invoke('invoices:list'),
@@ -21,6 +22,14 @@ const api = {
   getInvoiceSettings: (): Promise<InvoiceSettings> => ipcRenderer.invoke('invoiceSettings:get'),
   setInvoiceSettings: (v: { numberPattern: string; defaultDueDays: number }): Promise<InvoiceSettings> => ipcRenderer.invoke('invoiceSettings:set', v),
   layoutTexts: (): Promise<Record<string, string>> => ipcRenderer.invoke('layout:texts'),
+  securityStatus: (): Promise<KeyStatus> => ipcRenderer.invoke('security:status'),
+  unlock: (pw: string): Promise<boolean> => ipcRenderer.invoke('security:unlock', pw),
+  lock: (): Promise<void> => ipcRenderer.invoke('security:lock'),
+  enablePassword: (pw: string): Promise<KeyStatus> => ipcRenderer.invoke('security:enablePassword', pw),
+  changePassword: (oldPw: string, newPw: string): Promise<KeyStatus> => ipcRenderer.invoke('security:changePassword', oldPw, newPw),
+  disablePassword: (pw: string): Promise<KeyStatus> => ipcRenderer.invoke('security:disablePassword', pw),
+  exportBackup: (pw: string): Promise<string | null> => ipcRenderer.invoke('backup:export', pw),
+  importBackup: (backupPw: string, appPw?: string): Promise<boolean> => ipcRenderer.invoke('backup:import', backupPw, appPw),
   pickLogo: (): Promise<string | null> => ipcRenderer.invoke('logo:pick'),
   setAccent: (hex: string): Promise<string> => ipcRenderer.invoke('accent:set', hex),
   saveIssuer: (i: Issuer): Promise<Issuer> => ipcRenderer.invoke('issuer:save', i),

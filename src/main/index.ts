@@ -1,7 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Repo } from './db'
+import { KeyStore } from './keystore'
+import { decFile, encFile, isEncFile, makeBackup, readBackup } from './crypto'
 import { exportPdf } from './pdf'
 import { listLayouts, type LoadedLayout } from '../core/layout'
 import { renderInvoiceHtml } from '../core/render'
@@ -10,7 +12,15 @@ import type { CatalogItem, Invoice, Issuer } from '../core/types'
 import { MAX_LOGO_BYTES, type Design } from '../core/design'
 import { isValidIban, isValidBic, formatIban } from '../core/iban'
 
-let repo: Repo
+let repo: Repo | null = null
+let keys: KeyStore
+let dbPath = ''
+
+/** Datenbank, sobald entsperrt. */
+function R(): Repo {
+  if (!repo) throw new Error('GOPilot ist gesperrt. Bitte zuerst das App-Passwort eingeben.')
+  return repo
+}
 let win: BrowserWindow | null = null
 
 function layoutRoots(): string[] {
@@ -38,18 +48,64 @@ function archiveDir(year: string): string {
   return dir
 }
 
+/** Archivdatei: verschlüsselt und ohne Patientennamen im Dateinamen. */
+const archiveName = (inv: Invoice) => `${inv.kind === 'storno' ? 'Storno_' : ''}${inv.number}.gopilot-pdf`.replace(/[^\w.\-]/g, '_')
 const fileName = (inv: Invoice) => `${inv.kind === 'storno' ? 'Storno_' : ''}${inv.number}_${inv.customer.lastName || 'ohne-Name'}.pdf`.replace(/[^\wäöüÄÖÜß.\-]/g, '_')
 
 /** Erzeugt das PDF einer abgeschlossenen Rechnung im Archiv und merkt sich den Pfad. */
 async function archivePdf(id: number): Promise<string> {
-  const inv = repo.getInvoice(id)
-  const path = join(archiveDir(inv.date.slice(0, 4)), fileName(inv))
-  writeFileSync(path, await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent(), design: repo.getDesign() })))
-  repo.setPdfPath(id, path)
+  const inv = R().getInvoice(id)
+  const path = join(archiveDir(inv.date.slice(0, 4)), archiveName(inv))
+  const pdf = await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: R().getAccent(), design: R().getDesign() }))
+  writeFileSync(path, encFile(keys.key!, pdf))
+  R().setPdfPath(id, path)
   return path
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
+
+/** Temporärer Ordner für entschlüsselte Ansichten; wird beim Beenden geleert. */
+const viewDir = () => { const d = join(app.getPath('temp'), 'gopilot-ansicht'); mkdirSync(d, { recursive: true, mode: 0o700 }); return d }
+
+/** Entschlüsselt eine Archivdatei zum Anschauen (PDF-Betrachter braucht eine normale Datei). */
+function viewablePdf(stored: string, inv: Invoice): string {
+  const data = readFileSync(stored)
+  if (!isEncFile(data)) return stored
+  const out = join(viewDir(), fileName(inv))
+  writeFileSync(out, decFile(keys.key!, data), { mode: 0o600 })
+  return out
+}
+
+/** Bisher unverschlüsselt archivierte PDFs einmalig verschlüsseln (Original wird danach gelöscht). */
+function encryptOldArchive(): void {
+  for (const s of R().listInvoices()) {
+    const inv = R().getInvoice(s.id)
+    if (!inv.pdfPath || !existsSync(inv.pdfPath)) continue
+    const data = readFileSync(inv.pdfPath)
+    if (isEncFile(data)) continue
+    const target = join(dirname(inv.pdfPath), archiveName(inv))
+    writeFileSync(target, encFile(keys.key!, data))
+    if (!decFile(keys.key!, readFileSync(target)).equals(data)) throw new Error('Archiv-Verschlüsselung fehlgeschlagen')
+    R().setPdfPath(s.id, target)
+    if (target !== inv.pdfPath) unlinkSync(inv.pdfPath)
+  }
+}
+
+/** Öffnet die Datenbank mit dem Schlüssel. Beim ersten verschlüsselten Start wird vorher gesichert. */
+function openRepo(key: Buffer): void {
+  const backup = join(dirname(dbPath), 'gopilot-vor-verschluesselung.sqlite')
+  let madeBackup = false
+  if (existsSync(dbPath)) {
+    const probe = new Repo(dbPath)
+    const plain = probe.isPlaintext()
+    if (plain && !existsSync(backup)) { probe.backupTo(backup); madeBackup = true }
+    probe.close()
+  }
+  repo = new Repo(dbPath, key)
+  try { encryptOldArchive() } catch (e) { console.error('Archiv:', e) }
+  // Umstellung geprüft (siehe Repo.encryptExisting): Klartext-Sicherung wieder entfernen.
+  if (madeBackup && existsSync(backup)) unlinkSync(backup)
+}
 
 function createWindow(): void {
   win = new BrowserWindow({
@@ -68,51 +124,52 @@ function createWindow(): void {
 }
 
 function registerIpc(): void {
-  ipcMain.handle('invoices:list', () => repo.listInvoices())
-  ipcMain.handle('invoice:get', (_e, id: number) => repo.getInvoice(id))
+  ipcMain.handle('invoices:list', () => R().listInvoices())
+  ipcMain.handle('invoice:get', (_e, id: number) => R().getInvoice(id))
   ipcMain.handle('invoice:save', (_e, inv: Invoice) => {
-    repo.updateDraft(inv)
-    return repo.getInvoice(inv.id)
+    R().updateDraft(inv)
+    return R().getInvoice(inv.id)
   })
-  ipcMain.handle('invoice:check', (_e, inv: Invoice) => repo.checkFinalizable(inv))
+  ipcMain.handle('invoice:check', (_e, inv: Invoice) => R().checkFinalizable(inv))
   ipcMain.handle('invoice:finalize', async (_e, id: number) => {
-    repo.finalize(id)
+    R().finalize(id)
     await archivePdf(id)
-    return repo.getInvoice(id)
+    return R().getInvoice(id)
   })
-  ipcMain.handle('invoice:paid', (_e, id: number, paid: boolean) => repo.setPaid(id, paid, today()))
+  ipcMain.handle('invoice:paid', (_e, id: number, paid: boolean) => R().setPaid(id, paid, today()))
   ipcMain.handle('invoice:cancel', async (_e, id: number) => {
-    const sid = repo.cancel(id, today())
+    const sid = R().cancel(id, today())
     await archivePdf(sid)
     return sid
   })
-  ipcMain.handle('invoice:copy', (_e, id: number) => repo.copy(id, today()))
+  ipcMain.handle('invoice:copy', (_e, id: number) => R().copy(id, today()))
   ipcMain.handle('pdf:open', async (_e, id: number) => {
-    const inv = repo.getInvoice(id)
-    const path = inv.pdfPath && existsSync(inv.pdfPath) ? inv.pdfPath : await archivePdf(id)
+    const inv = R().getInvoice(id)
+    const stored = inv.pdfPath && existsSync(inv.pdfPath) ? inv.pdfPath : await archivePdf(id)
+    const path = viewablePdf(stored, inv)
     const err = await shell.openPath(path)
     if (err) throw new Error(err)
     return path
   })
   ipcMain.handle('invoice:new', (_e, fromId: number) => {
-    const src = repo.getInvoice(fromId)
+    const src = R().getInvoice(fromId)
     const today = new Date().toISOString().slice(0, 10)
     // Neue Rechnung bekommt einen eigenen, leeren Empfänger, damit Änderungen keine andere Rechnung betreffen.
-    const customerId = repo.createCustomer({ salutation: 'Frau', firstName: '', lastName: '', street: '', city: '', diagnosis: '' })
-    return repo.createInvoice({ date: today, issuerId: src.issuer.id, customerId, diagnosis: '', lines: [], layoutId: src.layoutId })
+    const customerId = R().createCustomer({ salutation: 'Frau', firstName: '', lastName: '', street: '', city: '', diagnosis: '' })
+    return R().createInvoice({ date: today, issuerId: src.issuer.id, customerId, diagnosis: '', lines: [], layoutId: src.layoutId })
   })
-  ipcMain.handle('issuer:get', () => repo.getIssuer())
+  ipcMain.handle('issuer:get', () => R().getIssuer())
   ipcMain.handle('issuer:save', (_e, i: Issuer) => {
     if (!i.name.trim()) throw new Error('Name ist Pflicht')
     if (!isValidIban(i.iban)) throw new Error('Die IBAN ist ungültig (Prüfziffer stimmt nicht)')
     if (!isValidBic(i.bic)) throw new Error('Der BIC ist ungültig (8 oder 11 Zeichen)')
-    repo.updateIssuer({ ...i, iban: formatIban(i.iban), bic: i.bic.trim().toUpperCase() })
-    return repo.getIssuer()
+    R().updateIssuer({ ...i, iban: formatIban(i.iban), bic: i.bic.trim().toUpperCase() })
+    return R().getIssuer()
   })
-  ipcMain.handle('design:get', () => repo.getDesign())
-  ipcMain.handle('design:set', (_e, d: Design) => repo.setDesign(d))
-  ipcMain.handle('invoiceSettings:get', () => repo.getInvoiceSettings())
-  ipcMain.handle('invoiceSettings:set', (_e, v: { numberPattern: string; defaultDueDays: number }) => { repo.setInvoiceSettings(v); return repo.getInvoiceSettings() })
+  ipcMain.handle('design:get', () => R().getDesign())
+  ipcMain.handle('design:set', (_e, d: Design) => R().setDesign(d))
+  ipcMain.handle('invoiceSettings:get', () => R().getInvoiceSettings())
+  ipcMain.handle('invoiceSettings:set', (_e, v: { numberPattern: string; defaultDueDays: number }) => { R().setInvoiceSettings(v); return R().getInvoiceSettings() })
   ipcMain.handle('logo:pick', async () => {
     const r = await dialog.showOpenDialog({ title: 'Logo auswählen', properties: ['openFile'], filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'svg', 'webp'] }] })
     if (r.canceled || !r.filePaths[0]) return null
@@ -123,27 +180,74 @@ function registerIpc(): void {
     const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg'
     return `data:${mime};base64,${buf.toString('base64')}`
   })
-  ipcMain.handle('accent:get', () => repo.getAccent())
-  ipcMain.handle('accent:set', (_e, hex: string) => repo.setAccent(hex))
-  ipcMain.handle('catalog:list', () => repo.listCatalog())
-  ipcMain.handle('catalog:upsert', (_e, item: Omit<CatalogItem, 'id'>) => repo.upsertCatalogItem(item))
-  ipcMain.handle('catalog:delete', (_e, id: number) => repo.deleteCatalogItem(id))
+  ipcMain.handle('accent:get', () => R().getAccent())
+  ipcMain.handle('accent:set', (_e, hex: string) => R().setAccent(hex))
+  ipcMain.handle('catalog:list', () => R().listCatalog())
+  ipcMain.handle('catalog:upsert', (_e, item: Omit<CatalogItem, 'id'>) => R().upsertCatalogItem(item))
+  ipcMain.handle('catalog:delete', (_e, id: number) => R().deleteCatalogItem(id))
   ipcMain.handle('catalog:import', async () => {
     const res = await dialog.showOpenDialog(win!, { filters: [{ name: 'CSV', extensions: ['csv'] }], properties: ['openFile'] })
     if (res.canceled || !res.filePaths[0]) return 0
     const items = parseCatalogCsv(readFileSync(res.filePaths[0], 'utf8'))
-    items.forEach((i) => repo.upsertCatalogItem(i))
+    items.forEach((i) => R().upsertCatalogItem(i))
     return items.length
   })
   ipcMain.handle('layout:texts', () => layoutFor('modern').config.texts ?? {})
   ipcMain.handle('layouts:list', () => layouts().map((l) => ({ id: l.config.id, name: l.config.name })))
-  ipcMain.handle('render:html', (_e, inv: Invoice) => renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent(), design: repo.getDesign() }))
+  ipcMain.handle('render:html', (_e, inv: Invoice) => renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: R().getAccent(), design: R().getDesign() }))
   ipcMain.handle('pdf:save', async (_e, inv: Invoice) => {
     const res = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), fileName(inv)), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (res.canceled || !res.filePath) return null
-    const html = await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent(), design: repo.getDesign() })
+    const html = await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: R().getAccent(), design: R().getDesign() })
     writeFileSync(res.filePath, await exportPdf(html))
     return res.filePath
+  })
+  ipcMain.handle('security:status', () => ({ ...keys.status(), locked: !repo }))
+  ipcMain.handle('security:unlock', (_e, pw: string) => {
+    const key = keys.unlock(pw)
+    if (!repo) openRepo(key)
+    return true
+  })
+  ipcMain.handle('security:lock', () => {
+    if (keys.status().mode !== 'password') throw new Error('Sperren geht nur mit eingerichtetem App-Passwort.')
+    repo?.close(); repo = null; keys.forget()
+    win?.reload()
+  })
+  ipcMain.handle('security:enablePassword', (_e, pw: string) => { R(); keys.enablePassword(pw); return keys.status() })
+  ipcMain.handle('security:changePassword', (_e, oldPw: string, newPw: string) => { keys.changePassword(oldPw, newPw); return keys.status() })
+  ipcMain.handle('security:disablePassword', (_e, pw: string) => { keys.disablePassword(pw); return keys.status() })
+  ipcMain.handle('backup:export', async (_e, pw: string) => {
+    if (pw.length < 8) throw new Error('Das Sicherungs-Passwort muss mindestens 8 Zeichen haben.')
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Sicherung speichern', defaultPath: join(app.getPath('documents'), `GOPilot-Sicherung-${today()}.gopilot-backup`),
+      filters: [{ name: 'GOPilot-Sicherung', extensions: ['gopilot-backup'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    const tmp = join(viewDir(), `export-${Date.now()}.sqlite`)
+    R().backupTo(tmp)
+    try {
+      writeFileSync(res.filePath, makeBackup(keys.key!, readFileSync(tmp), pw, { app: 'GOPilot', version: app.getVersion() }))
+    } finally { unlinkSync(tmp) }
+    return res.filePath
+  })
+  ipcMain.handle('backup:import', async (_e, backupPw: string, appPw?: string) => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Sicherung öffnen', properties: ['openFile'], filters: [{ name: 'GOPilot-Sicherung', extensions: ['gopilot-backup'] }] })
+    if (res.canceled || !res.filePaths[0]) return false
+    const { dek, db } = readBackup(readFileSync(res.filePaths[0]), backupPw)
+    // Prüfen, ob die Sicherung lesbar ist, bevor irgendetwas ersetzt wird.
+    const check = join(viewDir(), `import-${Date.now()}.sqlite`)
+    writeFileSync(check, db)
+    try { const probe = new Repo(check, dek); probe.listInvoices().forEach((s) => probe.getInvoice(s.id)); probe.close() } catch (e) {
+      unlinkSync(check); throw new Error(`Die Sicherung ist beschädigt: ${(e as Error).message}`)
+    }
+    const before = join(dirname(dbPath), `gopilot-vor-import-${Date.now()}.sqlite`)
+    R().backupTo(before) // aktueller Stand bleibt als (verschlüsselte) Kopie erhalten
+    repo?.close(); repo = null
+    for (const ext of ['-wal', '-shm']) if (existsSync(dbPath + ext)) unlinkSync(dbPath + ext)
+    copyFileSync(check, dbPath); unlinkSync(check)
+    keys.adopt(dek, appPw)
+    app.relaunch(); app.exit(0)
+    return true
   })
   ipcMain.handle('shell:open', (_e, path: string) => shell.openPath(path))
   ipcMain.handle('theme:set', (_e, mode: 'system' | 'light' | 'dark') => {
@@ -158,8 +262,8 @@ async function smokeTest(outDir: string): Promise<void> {
   await new Promise<void>((r) => win!.webContents.once('did-finish-load', () => r()))
   await new Promise((r) => setTimeout(r, 2500))
   writeFileSync(join(outDir, 'fenster.png'), (await win!.webContents.capturePage()).toPNG())
-  const inv = repo.getInvoice(repo.listInvoices()[0].id)
-  writeFileSync(join(outDir, 'rechnung.pdf'), await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent(), design: repo.getDesign() })))
+  const inv = R().getInvoice(R().listInvoices()[0].id)
+  writeFileSync(join(outDir, 'rechnung.pdf'), await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: R().getAccent(), design: R().getDesign() })))
   app.quit()
 }
 
@@ -175,9 +279,11 @@ function migrateFromBillUI(dbPath: string): void {
 void app.whenReady().then(() => {
   const dataDir = app.getPath('userData')
   mkdirSync(dataDir, { recursive: true })
-  const dbPath = join(dataDir, 'gopilot.sqlite')
+  dbPath = join(dataDir, 'gopilot.sqlite')
   migrateFromBillUI(dbPath)
-  repo = new Repo(dbPath)
+  keys = new KeyStore(join(dataDir, 'gopilot.key'))
+  const key = keys.open()
+  if (key) openRepo(key) // sonst: Sperrbildschirm, Entsperren über security:unlock
   registerIpc()
   createWindow()
   if (process.env.GOPILOT_THEME === 'dark') nativeTheme.themeSource = 'dark'
@@ -185,6 +291,10 @@ void app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+})
+
+app.on('will-quit', () => {
+  try { rmSync(join(app.getPath('temp'), 'gopilot-ansicht'), { recursive: true, force: true }) } catch { /* egal */ }
 })
 
 app.on('window-all-closed', () => {

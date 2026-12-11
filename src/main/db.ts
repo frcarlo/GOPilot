@@ -4,6 +4,7 @@ import { seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
 import { standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
 import { formatInvoiceNumber, nextCounter } from '../core/numbering'
 import { lineCents } from '../core/calc'
+import { decField, encField, isEncrypted } from './crypto'
 import { DEFAULT_ACCENT, normalizeHex } from '../core/color'
 import { MAX_LOGO_BYTES, mergeDesign, validateNumberPattern, type Design } from '../core/design'
 
@@ -47,10 +48,8 @@ const toIssuer = (r: Row): Issuer => ({
   lanr: r.lanr as string, bankName: r.bank_name as string, accountHolder: r.account_holder as string,
   iban: r.iban as string, bic: r.bic as string
 })
-const toCustomer = (r: Row): Customer => ({
-  id: r.id as number, salutation: r.salutation as string, title: (r.title as string) ?? '', firstName: r.first_name as string,
-  lastName: r.last_name as string, street: r.street as string, city: r.city as string, diagnosis: r.diagnosis as string
-})
+/** Felder mit Gesundheits- bzw. Personendaten, die verschlüsselt gespeichert werden. */
+const CUSTOMER_SECRET = ['title', 'first_name', 'last_name', 'street', 'city', 'diagnosis'] as const
 const toCatalog = (r: Row): CatalogItem => ({
   id: r.id as number, code: r.code as string, schedule: r.schedule as CatalogItem['schedule'], text: r.text as string,
   points: r.points as number | null, defaultFactor: r.default_factor as string | null, fixedCents: r.fixed_cents as number | null
@@ -77,13 +76,69 @@ export interface InvoiceSummary {
 export class Repo {
   readonly db: DatabaseSync
 
-  constructor(file: string) {
+  private readonly key: Buffer | null
+
+  /** @param key Datenschlüssel (32 Byte). Ohne Schlüssel bleibt alles Klartext (Tests, alte Versionen). */
+  constructor(file: string, key?: Buffer) {
+    this.key = key ?? null
     this.db = new DatabaseSync(file)
     this.db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;')
     this.db.exec(SCHEMA)
     this.migrate()
     this.seedIfEmpty()
     this.ensureStandardCatalog()
+    this.encryptExisting()
+  }
+
+  /** true, wenn noch nicht verschlüsselte Personendaten in der Datenbank liegen. */
+  isPlaintext(): boolean {
+    if (this.setting('encryption', '') === 'v1') return false
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM customer").get() as Row).n as number > 0
+  }
+
+  /** Konsistente Kopie der Datenbank (auch bei WAL). */
+  backupTo(path: string): void {
+    this.db.prepare('VACUUM INTO ?').run(path)
+  }
+
+  get encrypted(): boolean {
+    return this.key != null
+  }
+
+  private e(v: string | null | undefined): string {
+    return this.key ? encField(this.key, v) : v ?? ''
+  }
+
+  private d(v: unknown): string {
+    if (!isEncrypted(v)) return (v as string) ?? ''
+    if (!this.key) throw new Error('Die Daten sind verschlüsselt, der Schlüssel fehlt.')
+    return decField(this.key, v)
+  }
+
+  private toCustomer(r: Row): Customer {
+    return {
+      id: r.id as number, salutation: r.salutation as string, title: this.d(r.title), firstName: this.d(r.first_name),
+      lastName: this.d(r.last_name), street: this.d(r.street), city: this.d(r.city), diagnosis: this.d(r.diagnosis)
+    }
+  }
+
+  /** Stellt Klartext-Bestandsdaten einmalig auf Verschlüsselung um und prüft danach jeden Wert. */
+  private encryptExisting(): void {
+    if (!this.key || this.setting('encryption', '') === 'v1') return
+    this.tx(() => {
+      for (const r of this.db.prepare('SELECT * FROM customer').all() as Row[]) {
+        const vals = CUSTOMER_SECRET.map((c) => this.e(r[c] as string))
+        this.db.prepare(`UPDATE customer SET ${CUSTOMER_SECRET.map((c) => `${c}=?`).join(', ')} WHERE id=?`).run(...vals, r.id as number)
+      }
+      for (const r of this.db.prepare('SELECT id, diagnosis, snapshot FROM invoice').all() as Row[]) {
+        this.db.prepare('UPDATE invoice SET diagnosis=?, snapshot=? WHERE id=?')
+          .run(this.e(r.diagnosis as string), r.snapshot ? this.e(r.snapshot as string) : null, r.id as number)
+      }
+      // Gegenprobe: alles muss sich wieder entschlüsseln lassen, sonst Rollback.
+      for (const r of this.db.prepare('SELECT * FROM customer').all() as Row[]) this.toCustomer(r)
+      for (const r of this.db.prepare('SELECT diagnosis, snapshot FROM invoice').all() as Row[]) { this.d(r.diagnosis); if (r.snapshot) JSON.parse(this.d(r.snapshot)) }
+      this.setSetting('encryption', 'v1')
+    })
   }
 
   /** Ergänzt fehlende Ziffern des Standardkatalogs, ohne eigene Einträge zu überschreiben. */
@@ -154,9 +209,7 @@ export class Repo {
       i.bankName, i.accountHolder, i.iban, i.bic).lastInsertRowid)
     for (const c of seedCatalog) this.upsertCatalogItem(c)
     const c = seedCustomer
-    const customerId = Number(this.db.prepare(
-      'INSERT INTO customer(salutation,first_name,last_name,street,city,diagnosis) VALUES(?,?,?,?,?,?)'
-    ).run(c.salutation, c.firstName, c.lastName, c.street, c.city, c.diagnosis).lastInsertRowid)
+    const customerId = this.createCustomer(c)
     this.setSetting('number_pattern', '{n}-{yyyy}')
     this.setSetting('number_counter', '1')
     this.setSetting('number_year', '2026')
@@ -174,7 +227,7 @@ export class Repo {
     return this.tx(() => {
       const id = Number(this.db.prepare(
         'INSERT INTO invoice(number,date,due_days,layout_id,diagnosis,issuer_id,customer_id) VALUES(?,?,?,?,?,?,?)'
-      ).run(number, input.date, input.dueDays ?? this.getDefaultDueDays(), input.layoutId ?? 'modern', input.diagnosis, input.issuerId, input.customerId).lastInsertRowid)
+      ).run(number, input.date, input.dueDays ?? this.getDefaultDueDays(), input.layoutId ?? 'modern', this.e(input.diagnosis), input.issuerId, input.customerId).lastInsertRowid)
       this.replaceLines(id, input.lines)
       this.setSetting('number_counter', String(counter))
       this.setSetting('number_year', input.date.slice(0, 4))
@@ -197,7 +250,7 @@ export class Repo {
     if (cur.status !== 'draft') throw new Error('Fertige Rechnungen können nicht mehr geändert werden')
     this.tx(() => {
       this.db.prepare('UPDATE invoice SET date=?, due_days=?, diagnosis=?, layout_id=? WHERE id=?')
-        .run(inv.date, inv.dueDays, inv.diagnosis, inv.layoutId, inv.id)
+        .run(inv.date, inv.dueDays, this.e(inv.diagnosis), inv.layoutId, inv.id)
       this.replaceLines(inv.id, inv.lines)
       if (inv.customer) this.updateCustomer({ ...inv.customer, diagnosis: inv.diagnosis })
     })
@@ -219,12 +272,12 @@ export class Repo {
   createCustomer(c: Omit<Customer, 'id'>): number {
     return Number(this.db.prepare(
       'INSERT INTO customer(salutation,title,first_name,last_name,street,city,diagnosis) VALUES(?,?,?,?,?,?,?)'
-    ).run(c.salutation, c.title ?? '', c.firstName, c.lastName, c.street, c.city, c.diagnosis).lastInsertRowid)
+    ).run(c.salutation, this.e(c.title), this.e(c.firstName), this.e(c.lastName), this.e(c.street), this.e(c.city), this.e(c.diagnosis)).lastInsertRowid)
   }
 
   updateCustomer(c: Customer): void {
     this.db.prepare('UPDATE customer SET salutation=?, title=?, first_name=?, last_name=?, street=?, city=?, diagnosis=? WHERE id=?')
-      .run(c.salutation, c.title ?? '', c.firstName, c.lastName, c.street, c.city, c.diagnosis, c.id)
+      .run(c.salutation, this.e(c.title), this.e(c.firstName), this.e(c.lastName), this.e(c.street), this.e(c.city), this.e(c.diagnosis), c.id)
   }
 
   private now(): string {
@@ -252,7 +305,7 @@ export class Repo {
     if (problems.length) throw new Error(problems.join(' '))
     const at = this.now()
     const snap: Invoice = { ...inv, status: 'final', finalizedAt: at }
-    this.db.prepare("UPDATE invoice SET status='final', finalized_at=?, snapshot=? WHERE id=? AND status='draft'").run(at, JSON.stringify(snap), id)
+    this.db.prepare("UPDATE invoice SET status='final', finalized_at=?, snapshot=? WHERE id=? AND status='draft'").run(at, this.e(JSON.stringify(snap)), id)
     return this.getInvoice(id)
   }
 
@@ -309,11 +362,11 @@ export class Repo {
       totals.set(l.invoice_id as number, (totals.get(l.invoice_id as number) ?? 0) + cents)
     }
     return (this.db.prepare(
-      `SELECT i.id, i.number, i.date, i.status, i.kind, TRIM(COALESCE(NULLIF(c.title, '') || ' ', '') || c.first_name || ' ' || c.last_name) AS customerName
+      `SELECT i.id, i.number, i.date, i.status, i.kind, c.title, c.first_name, c.last_name
        FROM invoice i JOIN customer c ON c.id = i.customer_id ORDER BY i.date DESC, i.id DESC`
     ).all() as Row[]).map((r) => ({
       id: r.id as number, number: r.number as string, date: r.date as string, status: r.status as string,
-      kind: r.kind as string, customerName: r.customerName as string, totalCents: totals.get(r.id as number) ?? 0
+      kind: r.kind as string, customerName: [this.d(r.title), this.d(r.first_name), this.d(r.last_name)].filter(Boolean).join(' '), totalCents: totals.get(r.id as number) ?? 0
     }))
   }
 
@@ -325,9 +378,9 @@ export class Repo {
       refNumber: (r.ref_number as string) ?? undefined, finalizedAt: (r.finalized_at as string) ?? undefined,
       paidAt: (r.paid_at as string) ?? undefined, pdfPath: (r.pdf_path as string) ?? undefined
     }
-    if (r.snapshot) return { ...(JSON.parse(r.snapshot as string) as Invoice), ...live }
+    if (r.snapshot) return { ...(JSON.parse(this.d(r.snapshot)) as Invoice), ...live }
     const issuer = toIssuer(this.db.prepare('SELECT * FROM issuer WHERE id = ?').get(r.issuer_id as number) as Row)
-    const customer = toCustomer(this.db.prepare('SELECT * FROM customer WHERE id = ?').get(r.customer_id as number) as Row)
+    const customer = this.toCustomer(this.db.prepare('SELECT * FROM customer WHERE id = ?').get(r.customer_id as number) as Row)
     const lines = (this.db.prepare('SELECT * FROM invoice_line WHERE invoice_id = ? ORDER BY pos').all(id) as Row[]).map((l) => ({
       serviceDate: l.service_date as string, code: l.code as string, text: l.text as string,
       points: l.points as number | null, factor: l.factor as string | null, fixedCents: l.fixed_cents as number | null,
@@ -335,7 +388,7 @@ export class Repo {
     }))
     return {
       id, number: r.number as string, date: r.date as string, dueDays: r.due_days as number,
-      layoutId: r.layout_id as string, diagnosis: (r.diagnosis as string) ?? '',
+      layoutId: r.layout_id as string, diagnosis: this.d(r.diagnosis),
       issuer, customer, lines, ...live
     }
   }

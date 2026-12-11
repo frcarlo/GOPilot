@@ -10,10 +10,11 @@ import { Catalog } from './Catalog'
 import { Settings } from './Settings'
 import { InvoiceTable } from './InvoiceTable'
 import { Design } from './Design'
+import { Security } from './Security'
 import { useAccent, useTheme, type ThemeMode } from './theme'
-import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconPlus, IconSettings, IconTrash } from './Icons'
+import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash } from './Icons'
 
-type Tab = 'invoice' | 'catalog' | 'settings' | 'design'
+type Tab = 'invoice' | 'catalog' | 'settings' | 'design' | 'security'
 
 const safeCents = (l: InvoiceLine): number | null => {
   try { return lineCents(l) } catch { return null }
@@ -189,7 +190,8 @@ export function App() {
     ['invoice', 'Rechnungen', IconInvoice],
     ['catalog', 'Leistungskatalog', IconCatalog],
     ['settings', 'Stammdaten', IconSettings],
-    ['design', 'Gestaltung', IconDesign]
+    ['design', 'Gestaltung', IconDesign],
+    ['security', 'Sicherheit', IconLock]
   ]
 
   // Seitenleiste: die letzten 5, die geöffnete Rechnung bleibt immer sichtbar.
@@ -240,7 +242,9 @@ export function App() {
         </div>
       </aside>
 
-      {tab === 'design' ? (
+      {tab === 'security' ? (
+        <main className="single"><Security /></main>
+      ) : tab === 'design' ? (
         <main className="single design-main"><Design accent={accent} onAccent={setAccent} invoice={inv} /></main>
       ) : tab === 'settings' ? (
         <main className="single"><Settings onSaved={() => { if (inv && !dirty) void open(inv.id, true) }} /></main>

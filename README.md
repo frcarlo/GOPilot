@@ -83,9 +83,22 @@ und übernimmt Text, Punkte und Standardfaktor.
 
 ## Daten
 
-Die Datenbank `gopilot.sqlite` liegt im Benutzerordner der App. Beim ersten Start wird sie mit den Stammdaten
-aus der Word-Vorlage, GOP 870/801 und einer Beispielrechnung (2-2026) gefüllt.
-Alle Daten bleiben lokal. Diagnosen sind Gesundheitsdaten: Festplattenverschlüsselung (BitLocker/LUKS) wird empfohlen.
+Die Datenbank `gopilot.sqlite` liegt im Benutzerordner der App. Beim ersten Start wird sie mit Beispiel-Stammdaten,
+dem GOP-Standardkatalog und einer Beispielrechnung (2-2026) gefüllt. Alle Daten bleiben lokal.
+
+### Verschlüsselung (ab 0.2.0)
+
+- Namen, Titel, Anschriften und Diagnosen sowie abgeschlossene Rechnungen (Snapshot) werden feldweise mit
+  AES-256-GCM verschlüsselt (`enc:v1:…`). Beträge, Daten, Ziffern und Nummern bleiben Klartext.
+- Der zufällige Datenschlüssel liegt in `gopilot.key` und ist mit `safeStorage` geschützt
+  (Windows DPAPI, macOS-Schlüsselbund, Linux libsecret/kwallet). Linux ohne Schlüsselbund: Warnung, App-Passwort empfohlen.
+- Optionales App-Passwort (Rubrik „Sicherheit“): Schlüssel nur noch per scrypt + AES-GCM aus dem Passwort, Sperrbildschirm beim Start.
+- Archiv-PDFs werden verschlüsselt als `<Nummer>.gopilot-pdf` abgelegt (ohne Patientennamen im Dateinamen);
+  „PDF öffnen“ entschlüsselt in einen temporären Ordner, der beim Beenden geleert wird.
+- Sicherung/Wiederherstellung mit eigenem Wiederherstellungs-Passwort (`.gopilot-backup`), z. B. für den Umzug.
+- Bestehende Klartext-Daten werden beim ersten Start umgestellt, vorher gesichert und nach erfolgreicher Prüfung
+  wird die Klartext-Sicherung wieder gelöscht.
+- Zusätzlich empfohlen: Festplattenverschlüsselung (BitLocker, FileVault, LUKS).
 
 ## Stand Meilenstein 1
 
