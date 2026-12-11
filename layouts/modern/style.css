@@ -23,7 +23,7 @@ header { display: flex; justify-content: space-between; align-items: flex-start;
 .info span { color: var(--muted); }
 .info .due { border-top: .5pt solid var(--line); margin-top: 1mm; padding-top: 1.6mm; font-weight: 700; }
 .info .due span { color: var(--ink); }
-h1 { font-size: 17pt; margin: 8mm 0 1mm; font-weight: 700; }
+h1 { font-size: 13pt; margin: 8mm 0 1mm; font-weight: 700; }
 .sub { color: var(--muted); margin: 0 0 6mm; }
 .diagnosis { margin: 3mm 0 2mm; }
 .diagnosis span { font-weight: 600; }
