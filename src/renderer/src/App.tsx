@@ -8,6 +8,7 @@ import { formatDate } from '../../core/dates'
 import { GopInput } from './GopInput'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
+import { InvoiceTable } from './InvoiceTable'
 import { useTheme, type ThemeMode } from './theme'
 import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconPlus, IconSettings, IconTrash } from './Icons'
 
@@ -33,6 +34,7 @@ export function App() {
   const [html, setHtml] = useState('')
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null)
   const [zoom, setZoom] = useState(0.6)
+  const [showAll, setShowAll] = useState(false)
   const previewRef = useRef<HTMLElement>(null)
 
   const notify = (ok: boolean, text: string) => {
@@ -63,6 +65,7 @@ export function App() {
     if (!force && inv?.id !== id && !confirmDiscard()) return
     setInv(await window.api.getInvoice(id))
     setDirty(false)
+    setShowAll(false)
   }
 
   useEffect(() => {
@@ -159,7 +162,7 @@ export function App() {
     notify(true, 'Neue Rechnung angelegt')
   }
   // Der Entwurf bleibt beim Tabwechsel erhalten, daher keine Rückfrage nötig.
-  const switchTab = (t: Tab) => setTab(t)
+  const switchTab = (t: Tab) => { setTab(t); setShowAll(false) }
 
   // Strg+S / Cmd+S speichert.
   const saveRef = useRef(save)
@@ -182,6 +185,14 @@ export function App() {
     ['settings', 'Stammdaten', IconSettings]
   ]
 
+  // Seitenleiste: die letzten 5, die geöffnete Rechnung bleibt immer sichtbar.
+  const RECENT = 5
+  const recent = list.slice(0, RECENT)
+  if (inv && !recent.some((r) => r.id === inv.id)) {
+    const cur = list.find((r) => r.id === inv.id)
+    if (cur) recent.push(cur)
+  }
+
   return (
     <div className="app">
       <aside>
@@ -200,7 +211,7 @@ export function App() {
               <button className="icon-btn" onClick={newInvoice} disabled={!inv} title="Neue Rechnung" aria-label="Neue Rechnung"><IconPlus /></button>
             </div>
             <ul className="list">
-              {list.map((s) => (
+              {recent.map((s) => (
                 <li key={s.id}>
                   <button className={inv?.id === s.id ? 'on' : ''} onClick={() => void open(s.id)}>
                     <span className="row1"><b>{s.number}</b><span className={`pill ${s.kind === 'storno' ? 'storno' : s.status}`}>{statusLabel(s.status, s.kind)}</span></span>
@@ -210,6 +221,9 @@ export function App() {
                 </li>
               ))}
             </ul>
+            <button className={`all-btn${showAll ? ' on' : ''}`} onClick={() => setShowAll(true)} aria-pressed={showAll}>
+              Alle Rechnungen <span className="cnt">{list.length}</span>
+            </button>
           </>
         )}
         <div className="theme" role="group" aria-label="Darstellung">
@@ -223,6 +237,10 @@ export function App() {
         <main className="single"><Settings onSaved={() => { if (inv && !dirty) void open(inv.id, true) }} /></main>
       ) : tab === 'catalog' ? (
         <main className="single"><Catalog items={catalog} reload={reloadCatalog} /></main>
+      ) : showAll ? (
+        <main className="single">
+          <InvoiceTable list={list} currentId={inv?.id} statusLabel={statusLabel} onOpen={(id) => void open(id, inv?.id === id)} onNew={newInvoice} />
+        </main>
       ) : inv ? (
         <main>
           <section className="editor">

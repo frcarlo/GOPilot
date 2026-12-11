@@ -126,3 +126,29 @@ describe('Bankdaten', () => {
     expect(isValidBic('XYZ')).toBe(false)
   })
 })
+
+describe('Rechnungsübersicht', () => {
+  const e = (number: string, customerName: string, status: string, kind = 'invoice', date = '2026-12-01', totalCents = 10055) =>
+    ({ number, customerName, status, kind, date, totalCents })
+  const list = [e('1-2026', 'Erika Mustermann', 'paid'), e('2-2026', 'Max Muster', 'final'), e('3-2026', 'Max Muster', 'final', 'storno', '2026-11-05', -10055), e('4-2026', 'Anna Beispiel', 'draft')]
+  it('sucht nach Name, Nummer, Datum und Betrag', async () => {
+    const { filterInvoices } = await import('./invoice-list')
+    expect(filterInvoices(list, 'max').map((x) => x.number)).toEqual(['2-2026', '3-2026'])
+    expect(filterInvoices(list, '4-2026').map((x) => x.number)).toEqual(['4-2026'])
+    expect(filterInvoices(list, '05.11.2026').map((x) => x.number)).toEqual(['3-2026'])
+    expect(filterInvoices(list, 'muster 100,55').length).toBe(3)
+  })
+  it('filtert nach Status, Storno getrennt', async () => {
+    const { filterInvoices } = await import('./invoice-list')
+    expect(filterInvoices(list, '', 'final').map((x) => x.number)).toEqual(['2-2026'])
+    expect(filterInvoices(list, '', 'storno').map((x) => x.number)).toEqual(['3-2026'])
+  })
+  it('teilt in Seiten', async () => {
+    const { paginate } = await import('./invoice-list')
+    const items = Array.from({ length: 23 }, (_, i) => i)
+    expect(paginate(items, 1, 10)).toMatchObject({ rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], pages: 3 })
+    expect(paginate(items, 3, 10).rows).toEqual([20, 21, 22])
+    expect(paginate(items, 9, 10).page).toBe(3)
+    expect(paginate([], 1, 10)).toMatchObject({ rows: [], page: 1, pages: 1 })
+  })
+})

@@ -61,6 +61,7 @@ export interface InvoiceSummary {
   status: string
   kind: string
   customerName: string
+  totalCents: number
 }
 
 export class Repo {
@@ -284,10 +285,21 @@ export class Repo {
   }
 
   listInvoices(): InvoiceSummary[] {
+    const totals = new Map<number, number>()
+    for (const l of this.db.prepare('SELECT invoice_id, points, factor, fixed_cents FROM invoice_line').all() as Row[]) {
+      let cents = 0
+      try {
+        cents = lineCents({ serviceDate: '', code: '', text: '', points: l.points as number | null, factor: l.factor as string | null, fixedCents: l.fixed_cents as number | null })
+      } catch { /* unvollständige Position im Entwurf */ }
+      totals.set(l.invoice_id as number, (totals.get(l.invoice_id as number) ?? 0) + cents)
+    }
     return (this.db.prepare(
       `SELECT i.id, i.number, i.date, i.status, i.kind, c.first_name || ' ' || c.last_name AS customerName
        FROM invoice i JOIN customer c ON c.id = i.customer_id ORDER BY i.date DESC, i.id DESC`
-    ).all() as Row[]).map((r) => ({ id: r.id as number, number: r.number as string, date: r.date as string, status: r.status as string, kind: r.kind as string, customerName: r.customerName as string }))
+    ).all() as Row[]).map((r) => ({
+      id: r.id as number, number: r.number as string, date: r.date as string, status: r.status as string,
+      kind: r.kind as string, customerName: r.customerName as string, totalCents: totals.get(r.id as number) ?? 0
+    }))
   }
 
   getInvoice(id: number): Invoice {
