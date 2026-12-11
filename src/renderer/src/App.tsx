@@ -6,6 +6,7 @@ import { lineCents, computeTotals } from '../../core/calc'
 import { formatEur } from '../../core/money'
 import { formatDate } from '../../core/dates'
 import { GopInput } from './GopInput'
+import { AddMenu } from './AddMenu'
 import { packageLines, type ServicePackage } from '../../core/packages'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
@@ -219,6 +220,7 @@ export function App() {
 
   let total = '–'
   try { if (inv && inv.lines.length) total = formatEur(computeTotals(inv).totalCents) } catch { /* unvollständige Position */ }
+  const lastSessionDate = inv?.lines.at(-1)?.serviceDate
   const sessionToday = Boolean(inv?.lines.some((l) => l.serviceDate === localToday()))
   const sessions = inv ? new Set(inv.lines.map((l) => l.serviceDate)).size : 0
 
@@ -411,11 +413,16 @@ export function App() {
               <div className="adds">
                 {editable && <>
                   <button onClick={addLine}><IconPlus />Position</button>
-                  <button onClick={addSession} disabled={sessionToday}
-                    title={sessionToday ? 'Für heute ist schon eine Sitzung eingetragen' : 'Kopiert die Positionen des letzten Tages auf heute'}><IconPlus />Sitzung</button>
-                  {packages.map((p) => (
-                    <button key={p.name} className="pkg-btn" onClick={() => addPackage(p)} title={`Fügt ${p.codes.join(' + ')} mit heutigem Datum hinzu`}><IconPlus />{p.name}</button>
-                  ))}
+                  <AddMenu label="Paket" items={[
+                    {
+                      label: 'Sitzung wiederholen', disabled: sessionToday,
+                      hint: sessionToday ? 'heute schon eingetragen' : lastSessionDate ? `wie am ${formatDate(lastSessionDate)}, mit heutigem Datum` : 'leere Position für heute',
+                      title: sessionToday ? 'Für heute ist schon eine Sitzung eingetragen' : 'Kopiert die Positionen des letzten Tages auf heute',
+                      onSelect: addSession
+                    },
+                    ...packages.map((p, i) => ({ label: p.name, hint: p.codes.join(' + '), separatorBefore: i === 0, onSelect: () => addPackage(p) })),
+                    { label: 'Pakete bearbeiten …', separatorBefore: true, onSelect: () => switchTab('catalog') }
+                  ]} />
                 </>}
               </div>
               <div className="sum">

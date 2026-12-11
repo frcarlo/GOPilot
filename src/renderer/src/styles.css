@@ -127,7 +127,16 @@ table.lines { width: 100%; border-collapse: collapse; table-layout: fixed; }
 /* Feste Leiste mit Summe */
 .totalbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); background: var(--panel); }
 .adds { display: flex; gap: 8px; flex-wrap: wrap; }
-.adds .pkg-btn { border-style: dashed; }
+.add-menu { position: relative; }
+.add-menu .caret { margin-left: 4px; font-size: 10px; opacity: .7; }
+.menu-pop { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; min-width: 280px; max-width: 420px; padding: 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.menu-pop button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 6px; }
+.menu-pop button:focus, .menu-pop button:hover:not(:disabled) { background: var(--accent-soft); outline: none; }
+.menu-pop button:disabled { opacity: .5; }
+.menu-pop .lbl { font-weight: 600; }
+.menu-pop .hint { font-size: 12px; color: var(--muted); }
+.menu-sep { height: 1px; background: var(--line); margin: 5px 4px; }
 .packages { margin-bottom: 32px; }
 .pkg-table td input { width: 100%; }
 .pkg-table td:nth-child(1) { width: 32%; }
