@@ -1,6 +1,7 @@
 import type { Invoice, InvoiceLine } from './types'
 import { gopCents } from './money'
 import { addDays } from './dates'
+import { normalizeTax, vatCents } from './tax'
 
 export function lineCents(line: InvoiceLine): number {
   if (line.fixedCents != null) return line.fixedCents
@@ -17,6 +18,13 @@ export interface LineGroup {
 
 export interface InvoiceTotals {
   groups: LineGroup[]
+  /** Summe der Positionen (bei Steuer: netto) */
+  netCents: number
+  /** Umsatzsteuer, 0 wenn steuerfrei */
+  vatCents: number
+  /** Steuersatz in Prozent, 0 wenn steuerfrei */
+  vatRate: number
+  /** Rechnungsbetrag (brutto) */
   totalCents: number
   sessionCount: number
   lineCount: number
@@ -38,9 +46,14 @@ export function computeTotals(invoice: Invoice): InvoiceTotals {
     if (last && last.serviceDate === line.serviceDate) last.lines.push({ ...line, cents })
     else groups.push({ serviceDate: line.serviceDate, lines: [{ ...line, cents }] })
   }
+  const tax = normalizeTax(invoice.tax)
+  const vat = tax.mode === 'vat' ? vatCents(total, tax.rate) : 0
   return {
     groups,
-    totalCents: total,
+    netCents: total,
+    vatCents: vat,
+    vatRate: tax.mode === 'vat' ? tax.rate : 0,
+    totalCents: total + vat,
     sessionCount: groups.length,
     lineCount: sorted.length,
     periodFrom: sorted[0].serviceDate,

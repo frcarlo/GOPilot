@@ -51,6 +51,13 @@ export interface InvoiceLine {
   justification?: string // Begründung bei Faktor > 2,3
 }
 
+export interface TaxSetting {
+  /** exempt = steuerfrei (Hinweistext), vat = Steuer auf den Nettobetrag */
+  mode: 'exempt' | 'vat'
+  /** Steuersatz in Prozent, z. B. 19 */
+  rate: number
+}
+
 export type InvoiceStatus = 'draft' | 'final' | 'paid' | 'cancelled'
 
 export interface Invoice {
@@ -68,6 +75,8 @@ export interface Invoice {
   pdfPath?: string
   /** Aus der Übersicht ausgeblendet (nur abgeschlossene Rechnungen) */
   archived?: boolean
+  /** Umsatzsteuer dieser Rechnung; fehlt = steuerfrei */
+  tax?: TaxSetting
   layoutId: string
   diagnosis: string
   issuer: Issuer

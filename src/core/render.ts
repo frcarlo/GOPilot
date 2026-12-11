@@ -92,6 +92,8 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
     texts,
     remittance,
     qrSvg,
-    isStorno
+    isStorno,
+    countLabel: `${totals.sessionCount} ${totals.sessionCount === 1 ? 'Sitzung' : 'Sitzungen'}, ${totals.lineCount} ${totals.lineCount === 1 ? 'Position' : 'Positionen'}${totals.vatRate ? ' (netto)' : ''}`,
+    vatRate: String(totals.vatRate).replace('.', ',')
   })
 }

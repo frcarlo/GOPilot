@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
-import type { CatalogItem, Customer, Invoice, InvoiceLine, Issuer } from '../core/types'
+import type { CatalogItem, Customer, Invoice, InvoiceLine, Issuer, TaxSetting } from '../core/types'
+import { DEFAULT_TAX, normalizeTax, vatCents } from '../core/tax'
 import { seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
 import { standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
 import { formatInvoiceNumber, nextCounter } from '../core/numbering'
@@ -59,6 +60,7 @@ const toCatalog = (r: Row): CatalogItem => ({
 export interface InvoiceSettings {
   numberPattern: string
   defaultDueDays: number
+  defaultTax: TaxSetting
   nextNumber: string
   lastCounter: number
   lastYear: number
@@ -166,6 +168,7 @@ export class Repo {
     add('paid_at', 'TEXT')
     add('pdf_path', 'TEXT')
     add('archived', 'INTEGER NOT NULL DEFAULT 0')
+    add('tax', 'TEXT')
     const ccols = new Set((this.db.prepare('PRAGMA table_info(customer)').all() as Row[]).map((r) => r.name as string))
     if (!ccols.has('title')) this.db.exec("ALTER TABLE customer ADD COLUMN title TEXT NOT NULL DEFAULT ''")
   }
@@ -220,7 +223,7 @@ export class Repo {
   }
 
   /** Vergibt die nächste Nummer und legt einen Entwurf an. */
-  createInvoice(input: { date: string; issuerId: number; customerId: number; diagnosis: string; lines: InvoiceLine[]; layoutId?: string; dueDays?: number }): number {
+  createInvoice(input: { date: string; issuerId: number; customerId: number; diagnosis: string; lines: InvoiceLine[]; layoutId?: string; dueDays?: number; tax?: TaxSetting }): number {
     const pattern = this.setting('number_pattern', '{n}-{yyyy}')
     let counter = nextCounter(Number(this.setting('number_counter', '0')), Number(this.setting('number_year', '0')), input.date, pattern)
     let number = formatInvoiceNumber(pattern, counter, input.date)
@@ -229,8 +232,9 @@ export class Repo {
     while (taken.get(number)) number = formatInvoiceNumber(pattern, ++counter, input.date)
     return this.tx(() => {
       const id = Number(this.db.prepare(
-        'INSERT INTO invoice(number,date,due_days,layout_id,diagnosis,issuer_id,customer_id) VALUES(?,?,?,?,?,?,?)'
-      ).run(number, input.date, input.dueDays ?? this.getDefaultDueDays(), input.layoutId ?? 'modern', this.e(input.diagnosis), input.issuerId, input.customerId).lastInsertRowid)
+        'INSERT INTO invoice(number,date,due_days,layout_id,diagnosis,issuer_id,customer_id,tax) VALUES(?,?,?,?,?,?,?,?)'
+      ).run(number, input.date, input.dueDays ?? this.getDefaultDueDays(), input.layoutId ?? 'modern', this.e(input.diagnosis), input.issuerId, input.customerId,
+        JSON.stringify(normalizeTax(input.tax ?? this.getDefaultTax()))).lastInsertRowid)
       this.replaceLines(id, input.lines)
       this.setSetting('number_counter', String(counter))
       this.setSetting('number_year', input.date.slice(0, 4))
@@ -247,7 +251,7 @@ export class Repo {
   }
 
   /** Speichert Kopf und Positionen eines Entwurfs. Fertige Rechnungen sind gesperrt. */
-  updateDraft(inv: Pick<Invoice, 'id' | 'date' | 'dueDays' | 'diagnosis' | 'layoutId' | 'lines'> & { customer?: Customer }): void {
+  updateDraft(inv: Pick<Invoice, 'id' | 'date' | 'dueDays' | 'diagnosis' | 'layoutId' | 'lines' | 'tax'> & { customer?: Customer }): void {
     const cur = this.db.prepare('SELECT status FROM invoice WHERE id = ?').get(inv.id) as Row | undefined
     if (!cur) throw new Error(`Rechnung ${inv.id} nicht gefunden`)
     if (cur.status !== 'draft') throw new Error('Fertige Rechnungen können nicht mehr geändert werden')
@@ -255,6 +259,7 @@ export class Repo {
       this.db.prepare('UPDATE invoice SET date=?, due_days=?, diagnosis=?, layout_id=? WHERE id=?')
         .run(inv.date, inv.dueDays, this.e(inv.diagnosis), inv.layoutId, inv.id)
       this.replaceLines(inv.id, inv.lines)
+      if (inv.tax) this.db.prepare('UPDATE invoice SET tax=? WHERE id=?').run(JSON.stringify(normalizeTax(inv.tax)), inv.id)
       if (inv.customer) this.updateCustomer({ ...inv.customer, diagnosis: inv.diagnosis })
     })
   }
@@ -337,7 +342,7 @@ export class Repo {
       ...l, points: null, factor: l.factor, fixedCents: -lineCentsSafe(l)
     }))
     return this.tx(() => {
-      const sid = this.createInvoice({ date: today, issuerId: orig.issuer.id, customerId: orig.customer.id, diagnosis: orig.diagnosis, lines, layoutId: orig.layoutId, dueDays: 0 })
+      const sid = this.createInvoice({ date: today, issuerId: orig.issuer.id, customerId: orig.customer.id, diagnosis: orig.diagnosis, lines, layoutId: orig.layoutId, dueDays: 0, tax: orig.tax ?? { ...DEFAULT_TAX } })
       this.db.prepare("UPDATE invoice SET kind='storno', ref_number=? WHERE id=?").run(orig.number, sid)
       this.finalize(sid)
       const storno = this.getInvoice(sid)
@@ -384,10 +389,12 @@ export class Repo {
     const { id: _ignored, ...cust } = src.customer
     const customerId = this.createCustomer(cust)
     const lines = src.kind === 'storno' ? [] : src.lines
-    return this.createInvoice({ date: today, issuerId: this.getIssuer().id, customerId, diagnosis: src.diagnosis, lines, layoutId: src.layoutId, dueDays: src.dueDays })
+    return this.createInvoice({ date: today, issuerId: this.getIssuer().id, customerId, diagnosis: src.diagnosis, lines, layoutId: src.layoutId, dueDays: src.dueDays, tax: src.tax })
   }
 
   listInvoices(): InvoiceSummary[] {
+    const taxes = new Map<number, TaxSetting>()
+    for (const r of this.db.prepare('SELECT id, tax FROM invoice').all() as Row[]) { const t = this.parseTax(r.tax); if (t) taxes.set(r.id as number, t) }
     const totals = new Map<number, number>()
     for (const l of this.db.prepare('SELECT invoice_id, points, factor, fixed_cents FROM invoice_line').all() as Row[]) {
       let cents = 0
@@ -401,7 +408,7 @@ export class Repo {
        FROM invoice i JOIN customer c ON c.id = i.customer_id ORDER BY i.date DESC, i.id DESC`
     ).all() as Row[]).map((r) => ({
       id: r.id as number, number: r.number as string, date: r.date as string, status: r.status as string,
-      kind: r.kind as string, archived: Boolean(r.archived), customerName: [this.d(r.title), this.d(r.first_name), this.d(r.last_name)].filter(Boolean).join(' '), totalCents: totals.get(r.id as number) ?? 0
+      kind: r.kind as string, archived: Boolean(r.archived), customerName: [this.d(r.title), this.d(r.first_name), this.d(r.last_name)].filter(Boolean).join(' '), totalCents: this.gross(totals.get(r.id as number) ?? 0, taxes.get(r.id as number))
     }))
   }
 
@@ -424,7 +431,7 @@ export class Repo {
     }))
     return {
       id, number: r.number as string, date: r.date as string, dueDays: r.due_days as number,
-      layoutId: r.layout_id as string, diagnosis: this.d(r.diagnosis),
+      layoutId: r.layout_id as string, diagnosis: this.d(r.diagnosis), tax: this.parseTax(r.tax),
       issuer, customer, lines, ...live
     }
   }
@@ -455,16 +462,31 @@ export class Repo {
     const lastYear = Number(this.setting('number_year', '0'))
     const today = new Date().toISOString().slice(0, 10)
     const counter = nextCounter(lastCounter, lastYear, today, numberPattern)
-    return { numberPattern, defaultDueDays: this.getDefaultDueDays(), nextNumber: formatInvoiceNumber(numberPattern, counter, today), lastCounter, lastYear }
+    return { numberPattern, defaultDueDays: this.getDefaultDueDays(), defaultTax: this.getDefaultTax(), nextNumber: formatInvoiceNumber(numberPattern, counter, today), lastCounter, lastYear }
   }
 
-  setInvoiceSettings(s: { numberPattern: string; defaultDueDays: number }): void {
+  setInvoiceSettings(s: { numberPattern: string; defaultDueDays: number; defaultTax?: TaxSetting }): void {
     const err = validateNumberPattern(s.numberPattern)
     if (err) throw new Error(err)
     const days = Math.round(Number(s.defaultDueDays))
     if (!Number.isFinite(days) || days < 0 || days > 365) throw new Error('Das Zahlungsziel muss zwischen 0 und 365 Tagen liegen.')
     this.setSetting('number_pattern', s.numberPattern.trim())
     this.setSetting('default_due_days', String(days))
+    if (s.defaultTax) this.setSetting('default_tax', JSON.stringify(normalizeTax(s.defaultTax)))
+  }
+
+  /** Umsatzsteuer für neue Rechnungen (Standard: steuerfrei nach § 4 Nr. 14 UStG). */
+  getDefaultTax(): TaxSetting {
+    try { return normalizeTax(JSON.parse(this.setting('default_tax', JSON.stringify(DEFAULT_TAX)))) } catch { return { ...DEFAULT_TAX } }
+  }
+
+  private parseTax(v: unknown): TaxSetting | undefined {
+    if (!v) return undefined
+    try { return normalizeTax(JSON.parse(v as string)) } catch { return undefined }
+  }
+
+  private gross(net: number, tax?: TaxSetting): number {
+    return tax?.mode === 'vat' ? net + vatCents(net, tax.rate) : net
   }
 
   /** Leistungspakete (Standard: Einzeltherapie = 870 + 801). */

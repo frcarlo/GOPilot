@@ -249,3 +249,37 @@ describe('Leistungspakete', () => {
     repo.close()
   })
 })
+
+describe('Umsatzsteuer', () => {
+  it('steuerfrei als Standard, Steuersatz pro Rechnung, Brutto im GiroCode und in der Liste', async () => {
+    const { loadLayout } = await import('../core/layout')
+    const { renderInvoiceHtml } = await import('../core/render')
+    const { join } = await import('node:path')
+    const repo = new Repo(':memory:')
+    const id = repo.listInvoices()[0].id
+    const inv = repo.getInvoice(id)
+    expect(inv.tax).toEqual({ mode: 'exempt', rate: 19 })
+    const layout = loadLayout(join(__dirname, '../../layouts/modern'))
+    const free = await renderInvoiceHtml(inv, layout)
+    expect(free).toContain('Umsatzsteuerfrei gemäß § 4 Nr. 14 UStG.')
+    expect(free).toContain('8 Sitzungen, 16 Positionen')
+    repo.updateDraft({ ...inv, tax: { mode: 'vat', rate: 19 } })
+    const vat = repo.getInvoice(id)
+    const t = computeTotals(vat)
+    expect([t.netCents, t.vatCents, t.totalCents]).toEqual([107256, 20379, 127635])
+    expect(repo.listInvoices()[0].totalCents).toBe(127635)
+    const html = await renderInvoiceHtml(vat, layout)
+    expect(html).toContain('zzgl. 19 % Umsatzsteuer')
+    expect(html).toContain('1.276,35')
+    expect(html).not.toContain('§ 4 Nr. 14')
+    // Standard für neue Rechnungen
+    repo.setInvoiceSettings({ numberPattern: '{n}-{yyyy}', defaultDueDays: 14, defaultTax: { mode: 'vat', rate: 7 } })
+    const n = repo.createInvoice({ date: '2026-12-11', issuerId: vat.issuer.id, customerId: vat.customer.id, diagnosis: '', lines: vat.lines })
+    expect(repo.getInvoice(n).tax).toEqual({ mode: 'vat', rate: 7 })
+    // Storno hebt auch die Steuer auf
+    repo.finalize(id)
+    const sid = repo.cancel(id, '2026-12-11')
+    expect(computeTotals(repo.getInvoice(sid)).totalCents).toBe(-127635)
+    repo.close()
+  })
+})

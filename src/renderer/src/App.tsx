@@ -7,6 +7,7 @@ import { formatEur } from '../../core/money'
 import { formatDate } from '../../core/dates'
 import { GopInput } from './GopInput'
 import { AddMenu } from './AddMenu'
+import { TaxPicker } from './TaxPicker'
 import { packageLines, type ServicePackage } from '../../core/packages'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
@@ -361,6 +362,7 @@ export function App() {
                   <div className="fgrid inv">
                     <label>Rechnungsdatum<input type="date" value={inv.date} disabled={!editable} onChange={(e) => update({ date: e.target.value })} /></label>
                     <label>Zahlungsziel<span className="suffix"><input type="number" min={0} value={inv.dueDays} disabled={!editable} onChange={(e) => update({ dueDays: Number(e.target.value) })} /><span>Tage</span></span></label>
+                    <TaxPicker value={inv.tax} disabled={!editable} onChange={(tax) => update({ tax })} />
                     <label className="diag">Diagnose (ICD-10)<input value={inv.diagnosis} placeholder="leer = wird nicht gedruckt" disabled={!editable} onChange={(e) => update({ diagnosis: e.target.value })} /></label>
                   </div>
                   {layouts.length > 1 && (

@@ -17,6 +17,8 @@ const NUMBER_EXAMPLES = ['{n}-{yyyy}', '{yyyy}-{n:3}', 'RE-{yy}{mm}-{n:2}', '{n}
 const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 /** Eigene Rubrik „Gestaltung“: Farbe, Schrift, Briefkopf, Tabelle, Fußzeile, Texte, Nummern. Änderungen gelten sofort. */
+import { TaxPicker } from './TaxPicker'
+
 export function Design(props: { accent: string | null; onAccent: (hex: string) => Promise<void>; invoice: Invoice | null }) {
   const [design, setDesign] = useState<DesignT | null>(null)
   const [defaults, setDefaults] = useState<Record<string, string>>({})
@@ -188,7 +190,18 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
         </fieldset>
 
         <fieldset>
-          <legend>Rechnungsnummer und Zahlungsziel</legend>
+          <legend>Rechnungsnummer, Zahlungsziel und Steuer</legend>
+          {inv && (
+            <div className="tax-default">
+              <TaxPicker label="Umsatzsteuer für neue Rechnungen" value={inv.defaultTax} onChange={async (defaultTax) => {
+                try {
+                  await window.api.setInvoiceSettings({ numberPattern: inv.numberPattern, defaultDueDays: inv.defaultDueDays, defaultTax })
+                  setInv({ ...inv, defaultTax }); setMsg({ ok: true, text: 'Gespeichert. Gilt für neue Rechnungen, in jeder Rechnung änderbar.' })
+                } catch (e) { setMsg({ ok: false, text: cleanError(e) }) }
+              }} />
+              <small className="muted">Steuerfrei druckt den Hinweis unter der Summe (Text unter „Texte“ änderbar). Mit Steuersatz zeigt die Rechnung Netto, Umsatzsteuer und Gesamtbetrag.</small>
+            </div>
+          )}
           <div className="num-row">
             <label>Format der Rechnungsnummer
               <input value={patternDraft} className={patternErr ? 'bad' : ''} onChange={(e) => setPatternDraft(e.target.value)} />

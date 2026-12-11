@@ -174,7 +174,7 @@ function registerIpc(): void {
   ipcMain.handle('design:get', () => R().getDesign())
   ipcMain.handle('design:set', (_e, d: Design) => R().setDesign(d))
   ipcMain.handle('invoiceSettings:get', () => R().getInvoiceSettings())
-  ipcMain.handle('invoiceSettings:set', (_e, v: { numberPattern: string; defaultDueDays: number }) => { R().setInvoiceSettings(v); return R().getInvoiceSettings() })
+  ipcMain.handle('invoiceSettings:set', (_e, v: Parameters<Repo['setInvoiceSettings']>[0]) => { R().setInvoiceSettings(v); return R().getInvoiceSettings() })
   ipcMain.handle('logo:pick', async () => {
     const r = await dialog.showOpenDialog({ title: 'Logo auswählen', properties: ['openFile'], filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'svg', 'webp'] }] })
     if (r.canceled || !r.filePaths[0]) return null
