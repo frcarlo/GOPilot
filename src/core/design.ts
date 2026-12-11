@@ -1,0 +1,89 @@
+/** Gestaltung der Rechnung: alle Einstellungen mit Standardwerten (= bisheriges Aussehen). */
+export type FontChoice = 'modern' | 'classic' | 'neutral'
+export type HeaderAlign = 'left' | 'center' | 'right'
+
+export interface DesignTexts {
+  salutation: string
+  intro: string
+  taxNote: string
+  payment: string
+  qrHint: string
+  closing: string
+}
+
+export interface Design {
+  font: FontChoice
+  fontSize: number
+  logo: string
+  logoHeight: number
+  headerAlign: HeaderAlign
+  headerLine: boolean
+  columns: { code: boolean; points: boolean; factor: boolean }
+  footer: { practice: boolean; contact: boolean; bank: boolean; tax: boolean; pageNumbers: boolean }
+  girocode: boolean
+  texts: Partial<DesignTexts>
+}
+
+export const FONTS: Record<FontChoice, { label: string; family: string; hint: string }> = {
+  modern: { label: 'Modern', family: 'Source Sans 3', hint: 'Source Sans 3, serifenlos' },
+  classic: { label: 'Klassisch', family: 'Source Serif 4', hint: 'Source Serif 4, mit Serifen' },
+  neutral: { label: 'Neutral', family: 'Inter', hint: 'Inter, sachlich' }
+}
+
+export const FONT_SIZES = [9, 9.5, 10, 10.5, 11]
+
+export const DEFAULT_DESIGN: Design = {
+  font: 'modern',
+  fontSize: 10,
+  logo: '',
+  logoHeight: 14,
+  headerAlign: 'left',
+  headerLine: true,
+  columns: { code: true, points: false, factor: true },
+  footer: { practice: true, contact: true, bank: true, tax: true, pageNumbers: true },
+  girocode: true,
+  texts: {}
+}
+
+/** Platzhalter, die in Textbausteinen erlaubt sind. */
+export const TEXT_PLACEHOLDERS: { key: string; hint: string }[] = [
+  { key: 'briefanrede', hint: 'Sehr geehrte Frau Mustermann' },
+  { key: 'leistungen', hint: 'die folgende Leistung / die folgenden Leistungen' },
+  { key: 'anrede', hint: 'Frau / Herr' },
+  { key: 'vorname', hint: 'Vorname' },
+  { key: 'name', hint: 'Nachname' },
+  { key: 'nummer', hint: 'Rechnungsnummer' },
+  { key: 'betrag', hint: 'Rechnungsbetrag' },
+  { key: 'faellig', hint: 'Fälligkeitsdatum' },
+  { key: 'zahlungsziel', hint: 'Zahlungsziel in Tagen' }
+]
+
+export const MAX_LOGO_BYTES = 600_000
+
+/** Liest gespeicherte Werte und ergänzt fehlende mit Standardwerten (auch nach Updates). */
+export function mergeDesign(raw: unknown): Design {
+  const d = (raw && typeof raw === 'object' ? raw : {}) as Partial<Design>
+  const font = d.font && d.font in FONTS ? d.font : DEFAULT_DESIGN.font
+  const fontSize = FONT_SIZES.includes(Number(d.fontSize)) ? Number(d.fontSize) : DEFAULT_DESIGN.fontSize
+  const headerAlign = (['left', 'center', 'right'] as const).includes(d.headerAlign as HeaderAlign) ? d.headerAlign as HeaderAlign : 'left'
+  const logo = typeof d.logo === 'string' && /^data:image\/(png|jpeg|svg\+xml|webp);base64,/.test(d.logo) ? d.logo : ''
+  const logoHeight = Math.min(30, Math.max(8, Number(d.logoHeight) || DEFAULT_DESIGN.logoHeight))
+  const texts: Partial<DesignTexts> = {}
+  for (const [k, v] of Object.entries(d.texts ?? {})) if (typeof v === 'string' && v.trim()) texts[k as keyof DesignTexts] = v
+  return {
+    font, fontSize, logo, logoHeight, headerAlign,
+    headerLine: d.headerLine ?? DEFAULT_DESIGN.headerLine,
+    columns: { ...DEFAULT_DESIGN.columns, ...(d.columns ?? {}) },
+    footer: { ...DEFAULT_DESIGN.footer, ...(d.footer ?? {}) },
+    girocode: d.girocode ?? DEFAULT_DESIGN.girocode,
+    texts
+  }
+}
+
+/** Prüft ein Nummernmuster: es braucht {n}, sonst wären Nummern nicht eindeutig. */
+export function validateNumberPattern(p: string): string | null {
+  if (!p.trim()) return 'Das Format darf nicht leer sein.'
+  if (!/\{n(?::\d+)?\}/.test(p)) return 'Das Format braucht {n} (fortlaufende Nummer), z. B. {n}-{yyyy} oder {yyyy}-{n:3}.'
+  if (/[\\/:*?"<>|]/.test(p.replace(/\{[^}]*\}/g, ''))) return 'Bitte keine Zeichen wie / \\ : * ? " < > | verwenden (Dateinamen im Archiv).'
+  return null
+}

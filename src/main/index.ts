@@ -7,6 +7,7 @@ import { listLayouts, type LoadedLayout } from '../core/layout'
 import { renderInvoiceHtml } from '../core/render'
 import { parseCatalogCsv } from '../core/catalog'
 import type { CatalogItem, Invoice, Issuer } from '../core/types'
+import { MAX_LOGO_BYTES, type Design } from '../core/design'
 import { isValidIban, isValidBic, formatIban } from '../core/iban'
 
 let repo: Repo
@@ -43,7 +44,7 @@ const fileName = (inv: Invoice) => `${inv.kind === 'storno' ? 'Storno_' : ''}${i
 async function archivePdf(id: number): Promise<string> {
   const inv = repo.getInvoice(id)
   const path = join(archiveDir(inv.date.slice(0, 4)), fileName(inv))
-  writeFileSync(path, await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent() })))
+  writeFileSync(path, await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent(), design: repo.getDesign() })))
   repo.setPdfPath(id, path)
   return path
 }
@@ -108,6 +109,20 @@ function registerIpc(): void {
     repo.updateIssuer({ ...i, iban: formatIban(i.iban), bic: i.bic.trim().toUpperCase() })
     return repo.getIssuer()
   })
+  ipcMain.handle('design:get', () => repo.getDesign())
+  ipcMain.handle('design:set', (_e, d: Design) => repo.setDesign(d))
+  ipcMain.handle('invoiceSettings:get', () => repo.getInvoiceSettings())
+  ipcMain.handle('invoiceSettings:set', (_e, v: { numberPattern: string; defaultDueDays: number }) => { repo.setInvoiceSettings(v); return repo.getInvoiceSettings() })
+  ipcMain.handle('logo:pick', async () => {
+    const r = await dialog.showOpenDialog({ title: 'Logo auswählen', properties: ['openFile'], filters: [{ name: 'Bilder', extensions: ['png', 'jpg', 'jpeg', 'svg', 'webp'] }] })
+    if (r.canceled || !r.filePaths[0]) return null
+    const file = r.filePaths[0]
+    const buf = readFileSync(file)
+    if (buf.length > MAX_LOGO_BYTES) throw new Error('Das Logo ist zu groß (höchstens 600 KB).')
+    const ext = file.toLowerCase().split('.').pop()
+    const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg'
+    return `data:${mime};base64,${buf.toString('base64')}`
+  })
   ipcMain.handle('accent:get', () => repo.getAccent())
   ipcMain.handle('accent:set', (_e, hex: string) => repo.setAccent(hex))
   ipcMain.handle('catalog:list', () => repo.listCatalog())
@@ -120,12 +135,13 @@ function registerIpc(): void {
     items.forEach((i) => repo.upsertCatalogItem(i))
     return items.length
   })
+  ipcMain.handle('layout:texts', () => layoutFor('modern').config.texts ?? {})
   ipcMain.handle('layouts:list', () => layouts().map((l) => ({ id: l.config.id, name: l.config.name })))
-  ipcMain.handle('render:html', (_e, inv: Invoice) => renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent() }))
+  ipcMain.handle('render:html', (_e, inv: Invoice) => renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent(), design: repo.getDesign() }))
   ipcMain.handle('pdf:save', async (_e, inv: Invoice) => {
     const res = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), fileName(inv)), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (res.canceled || !res.filePath) return null
-    const html = await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent() })
+    const html = await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent(), design: repo.getDesign() })
     writeFileSync(res.filePath, await exportPdf(html))
     return res.filePath
   })
@@ -143,7 +159,7 @@ async function smokeTest(outDir: string): Promise<void> {
   await new Promise((r) => setTimeout(r, 2500))
   writeFileSync(join(outDir, 'fenster.png'), (await win!.webContents.capturePage()).toPNG())
   const inv = repo.getInvoice(repo.listInvoices()[0].id)
-  writeFileSync(join(outDir, 'rechnung.pdf'), await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent() })))
+  writeFileSync(join(outDir, 'rechnung.pdf'), await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), { accent: repo.getAccent(), design: repo.getDesign() })))
   app.quit()
 }
 

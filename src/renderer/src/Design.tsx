@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Invoice } from '../../core/types'
+import type { InvoiceSettings } from '../../main/db'
+import { formatInvoiceNumber, nextCounter } from '../../core/numbering'
+import { ACCENT_PRESETS, DEFAULT_ACCENT, normalizeHex } from '../../core/color'
+import { DEFAULT_DESIGN, FONTS, FONT_SIZES, TEXT_PLACEHOLDERS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice, type HeaderAlign } from '../../core/design'
+
+const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number }[] = [
+  { key: 'salutation', label: 'Anrede' },
+  { key: 'intro', label: 'Einleitungssatz', rows: 2 },
+  { key: 'taxNote', label: 'Hinweis unter der Summe' },
+  { key: 'payment', label: 'Zahlungsaufforderung', rows: 2 },
+  { key: 'qrHint', label: 'Hinweis zum GiroCode' },
+  { key: 'closing', label: 'Grußformel' }
+]
+const NUMBER_EXAMPLES = ['{n}-{yyyy}', '{yyyy}-{n:3}', 'RE-{yy}{mm}-{n:2}', '{n}']
+const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+
+/** Eigene Rubrik „Gestaltung“: Farbe, Schrift, Briefkopf, Tabelle, Fußzeile, Texte, Nummern. Änderungen gelten sofort. */
+export function Design(props: { accent: string | null; onAccent: (hex: string) => Promise<void>; invoice: Invoice | null }) {
+  const [design, setDesign] = useState<DesignT | null>(null)
+  const [defaults, setDefaults] = useState<Record<string, string>>({})
+  const [inv, setInv] = useState<InvoiceSettings | null>(null)
+  const [patternDraft, setPatternDraft] = useState('')
+  const [daysDraft, setDaysDraft] = useState('')
+  const [hexDraft, setHexDraft] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [html, setHtml] = useState('')
+  const saveTimer = useRef<number | undefined>(undefined)
+
+  useEffect(() => {
+    void window.api.getDesign().then(setDesign)
+    void window.api.layoutTexts().then(setDefaults)
+    void window.api.getInvoiceSettings().then((v) => { setInv(v); setPatternDraft(v.numberPattern); setDaysDraft(String(v.defaultDueDays)) })
+  }, [])
+  useEffect(() => { if (props.accent) setHexDraft(props.accent) }, [props.accent])
+
+  // Vorschau der aktuellen Rechnung mit den gespeicherten Einstellungen.
+  const refreshPreview = () => { if (props.invoice) void window.api.renderHtml(props.invoice).then(setHtml).catch(() => setHtml('')) }
+  useEffect(refreshPreview, [props.invoice, props.accent])
+
+  if (!design) return <p>Lade …</p>
+
+  const save = (next: DesignT, delay = 0) => {
+    setDesign(next)
+    window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(async () => {
+      try { await window.api.setDesign(next); setMsg(null); refreshPreview() } catch (e) { setMsg({ ok: false, text: cleanError(e) }) }
+    }, delay)
+  }
+  const patch = (p: Partial<DesignT>, delay = 0) => save({ ...design, ...p }, delay)
+
+  const pickLogo = async () => {
+    try { const logo = await window.api.pickLogo(); if (logo) patch({ logo }) } catch (e) { setMsg({ ok: false, text: cleanError(e) }) }
+  }
+  const patternErr = validateNumberPattern(patternDraft)
+  const daysNum = Number(daysDraft)
+  const daysErr = daysDraft.trim() === '' || !Number.isInteger(daysNum) || daysNum < 0 || daysNum > 365
+  const saveInvoiceSettings = async () => {
+    try {
+      const v = await window.api.setInvoiceSettings({ numberPattern: patternDraft, defaultDueDays: daysNum })
+      setInv(v); setMsg({ ok: true, text: 'Gespeichert. Gilt für neue Rechnungen, bestehende Nummern bleiben.' })
+    } catch (e) { setMsg({ ok: false, text: cleanError(e) }) }
+  }
+  const invDirty = inv && (patternDraft !== inv.numberPattern || daysDraft !== String(inv.defaultDueDays))
+
+  const Check = (p: { label: string; checked: boolean; onChange: (v: boolean) => void }) => (
+    <label className="check"><input type="checkbox" checked={p.checked} onChange={(e) => p.onChange(e.target.checked)} />{p.label}</label>
+  )
+
+  return (
+    <div className="design-page">
+      <div className="design-form">
+        <div className="head">
+          <h2>Gestaltung</h2>
+          <div className="actions">
+            {msg && <span className={msg.ok ? 'ok' : 'warn'}>{msg.text}</span>}
+            <button onClick={() => { save({ ...DEFAULT_DESIGN, texts: {} }); void props.onAccent(DEFAULT_ACCENT) }} title="Farbe, Schrift, Briefkopf, Spalten, Fußzeile und Texte zurücksetzen">Alles auf Standard</button>
+          </div>
+        </div>
+        <p className="muted">Änderungen gelten sofort für die Vorschau, Entwürfe und neue PDFs. Bereits archivierte PDFs bleiben unverändert.</p>
+
+        <fieldset>
+          <legend>Farbe</legend>
+          <div className="swatches" role="radiogroup" aria-label="Farbvorschläge">
+            {ACCENT_PRESETS.map((p) => (
+              <button key={p.hex} role="radio" aria-checked={props.accent === p.hex} title={p.name}
+                className={`swatch${props.accent === p.hex ? ' on' : ''}`} style={{ background: p.hex }}
+                onClick={() => void props.onAccent(p.hex)}><span>{p.name}</span></button>
+            ))}
+          </div>
+          <div className="color-row">
+            <label className="color-pick">Eigene Farbe
+              <input type="color" value={props.accent ?? DEFAULT_ACCENT} onChange={(e) => void props.onAccent(e.target.value)} />
+            </label>
+            <label>Hex
+              <input value={hexDraft} className={normalizeHex(hexDraft) ? '' : 'bad'} onChange={(e) => {
+                setHexDraft(e.target.value)
+                const h = normalizeHex(e.target.value)
+                if (h) void props.onAccent(h)
+              }} />
+            </label>
+          </div>
+          <small className="muted">Zu helle Farben werden für gute Lesbarkeit automatisch abgedunkelt, im Dunkelmodus aufgehellt.</small>
+        </fieldset>
+
+        <fieldset>
+          <legend>Schrift</legend>
+          <div className="choice-row" role="radiogroup" aria-label="Schrift">
+            {(Object.keys(FONTS) as FontChoice[]).map((f) => (
+              <button key={f} role="radio" aria-checked={design.font === f} className={`choice${design.font === f ? ' on' : ''}`} onClick={() => patch({ font: f })}>
+                <b>{FONTS[f].label}</b><small>{FONTS[f].hint}</small>
+              </button>
+            ))}
+          </div>
+          <label className="short">Schriftgröße
+            <select value={design.fontSize} onChange={(e) => patch({ fontSize: Number(e.target.value) })}>
+              {FONT_SIZES.map((s) => <option key={s} value={s}>{String(s).replace('.', ',')} pt{s === 10 ? ' (Standard)' : ''}</option>)}
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Briefkopf</legend>
+          <div className="logo-row">
+            {design.logo ? <img src={design.logo} alt="Logo" className="logo-prev" /> : <div className="logo-prev empty">Kein Logo</div>}
+            <div className="logo-actions">
+              <button onClick={pickLogo}>{design.logo ? 'Anderes Logo …' : 'Logo hochladen …'}</button>
+              {design.logo && <button className="link" onClick={() => patch({ logo: '' })}>Logo entfernen</button>}
+              <small className="muted">PNG, JPG, SVG oder WebP, höchstens 600 KB. Das Bild bleibt nur auf diesem Rechner.</small>
+            </div>
+          </div>
+          {design.logo && (
+            <label>Logohöhe: {design.logoHeight} mm
+              <input type="range" min={8} max={30} value={design.logoHeight} onChange={(e) => patch({ logoHeight: Number(e.target.value) }, 200)} />
+            </label>
+          )}
+          <div className="seg" role="radiogroup" aria-label="Ausrichtung">
+            {([['left', 'Praxis links'], ['center', 'Zentriert'], ['right', 'Praxis rechts']] as [HeaderAlign, string][]).map(([a, label]) => (
+              <button key={a} role="radio" aria-checked={design.headerAlign === a} className={design.headerAlign === a ? 'on' : ''} onClick={() => patch({ headerAlign: a })}>{label}</button>
+            ))}
+          </div>
+          <Check label="Farbige Linie unter dem Briefkopf" checked={design.headerLine} onChange={(v) => patch({ headerLine: v })} />
+        </fieldset>
+
+        <fieldset>
+          <legend>Tabelle</legend>
+          <p className="muted">Datum, Leistung und Betrag stehen immer auf der Rechnung.</p>
+          <div className="checks">
+            <Check label="GOP-Ziffer" checked={design.columns.code} onChange={(v) => patch({ columns: { ...design.columns, code: v } })} />
+            <Check label="Punkte" checked={design.columns.points} onChange={(v) => patch({ columns: { ...design.columns, points: v } })} />
+            <Check label="Faktor" checked={design.columns.factor} onChange={(v) => patch({ columns: { ...design.columns, factor: v } })} />
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Fußzeile und Zahlung</legend>
+          <div className="checks">
+            <Check label="Praxis und Adresse" checked={design.footer.practice} onChange={(v) => patch({ footer: { ...design.footer, practice: v } })} />
+            <Check label="Kontakt" checked={design.footer.contact} onChange={(v) => patch({ footer: { ...design.footer, contact: v } })} />
+            <Check label="Bankverbindung" checked={design.footer.bank} onChange={(v) => patch({ footer: { ...design.footer, bank: v } })} />
+            <Check label="Steuernummer, BSNR, LANR" checked={design.footer.tax} onChange={(v) => patch({ footer: { ...design.footer, tax: v } })} />
+            <Check label="Seitenzahlen" checked={design.footer.pageNumbers} onChange={(v) => patch({ footer: { ...design.footer, pageNumbers: v } })} />
+          </div>
+          <Check label="GiroCode (QR-Code zum Bezahlen)" checked={design.girocode} onChange={(v) => patch({ girocode: v })} />
+        </fieldset>
+
+        <fieldset>
+          <legend>Textbausteine</legend>
+          <p className="muted">Platzhalter in doppelten geschweiften Klammern werden beim Drucken ersetzt:</p>
+          <div className="chips">
+            {TEXT_PLACEHOLDERS.map((p) => <code key={p.key} title={p.hint}>{`{{${p.key}}}`}</code>)}
+          </div>
+          {TEXT_FIELDS.map((f) => {
+            const custom = design.texts[f.key]
+            return (
+              <label key={f.key} className="text-field">
+                <span className="lbl">{f.label}{custom != null && <button className="link" onClick={(e) => { e.preventDefault(); const t = { ...design.texts }; delete t[f.key]; patch({ texts: t }) }}>Standard</button>}</span>
+                <textarea rows={f.rows ?? 1} value={custom ?? defaults[f.key] ?? ''} onChange={(e) => {
+                  const v = e.target.value
+                  const t = { ...design.texts }
+                  if (v === (defaults[f.key] ?? '') || v.trim() === '') delete t[f.key]; else t[f.key] = v
+                  patch({ texts: t }, 400)
+                }} />
+              </label>
+            )
+          })}
+        </fieldset>
+
+        <fieldset>
+          <legend>Rechnungsnummer und Zahlungsziel</legend>
+          <div className="num-row">
+            <label>Format der Rechnungsnummer
+              <input value={patternDraft} className={patternErr ? 'bad' : ''} onChange={(e) => setPatternDraft(e.target.value)} />
+            </label>
+            <label className="short">Zahlungsziel (Tage)
+              <input value={daysDraft} inputMode="numeric" className={daysErr ? 'bad' : ''} onChange={(e) => setDaysDraft(e.target.value)} />
+            </label>
+            <button className="primary" disabled={!invDirty || !!patternErr || daysErr} onClick={saveInvoiceSettings}>Speichern</button>
+          </div>
+          {patternErr ? <small className="warn">{patternErr}</small> : <small className="muted">Nächste Nummer: <b>{inv && patternDraft === inv.numberPattern ? inv.nextNumber : inv && previewNumber(patternDraft, inv)}</b></small>}
+          <div className="chips">
+            {NUMBER_EXAMPLES.map((p) => <button key={p} className="chip" onClick={() => setPatternDraft(p)}>{p}</button>)}
+          </div>
+          <small className="muted">{'{n}'} fortlaufend, {'{n:3}'} mit Nullen auf 3 Stellen, {'{yyyy}'} Jahr, {'{yy}'} Jahr zweistellig, {'{mm}'} Monat. Enthält das Format das Jahr, beginnt die Zählung jedes Jahr bei 1. Bestehende Rechnungen behalten ihre Nummer.</small>
+        </fieldset>
+      </div>
+
+      <div className="design-preview" role="region" aria-label="Vorschau">
+        {html ? <iframe title="Vorschau" srcDoc={html.replace('</head>', '<style>@media screen{html{zoom:.55}}</style></head>')} sandbox="" /> : <p className="muted">Öffne eine Rechnung, um hier die Vorschau zu sehen.</p>}
+      </div>
+    </div>
+  )
+}
+
+/** Nächste Nummer, wenn das neue Format gespeichert würde (gleicher Zähler wie beim Anlegen). */
+function previewNumber(pattern: string, s: InvoiceSettings): string {
+  const today = new Date().toISOString().slice(0, 10)
+  return formatInvoiceNumber(pattern, nextCounter(s.lastCounter, s.lastYear, today, pattern), today)
+}

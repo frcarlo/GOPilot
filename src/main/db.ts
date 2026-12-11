@@ -5,6 +5,7 @@ import { standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
 import { formatInvoiceNumber, nextCounter } from '../core/numbering'
 import { lineCents } from '../core/calc'
 import { DEFAULT_ACCENT, normalizeHex } from '../core/color'
+import { MAX_LOGO_BYTES, mergeDesign, validateNumberPattern, type Design } from '../core/design'
 
 const lineCentsSafe = (l: InvoiceLine): number => lineCents(l)
 
@@ -54,6 +55,14 @@ const toCatalog = (r: Row): CatalogItem => ({
   id: r.id as number, code: r.code as string, schedule: r.schedule as CatalogItem['schedule'], text: r.text as string,
   points: r.points as number | null, defaultFactor: r.default_factor as string | null, fixedCents: r.fixed_cents as number | null
 })
+
+export interface InvoiceSettings {
+  numberPattern: string
+  defaultDueDays: number
+  nextNumber: string
+  lastCounter: number
+  lastYear: number
+}
 
 export interface InvoiceSummary {
   id: number
@@ -155,12 +164,15 @@ export class Repo {
   /** Vergibt die nächste Nummer und legt einen Entwurf an. */
   createInvoice(input: { date: string; issuerId: number; customerId: number; diagnosis: string; lines: InvoiceLine[]; layoutId?: string; dueDays?: number }): number {
     const pattern = this.setting('number_pattern', '{n}-{yyyy}')
-    const counter = nextCounter(Number(this.setting('number_counter', '0')), Number(this.setting('number_year', '0')), input.date, pattern)
-    const number = formatInvoiceNumber(pattern, counter, input.date)
+    let counter = nextCounter(Number(this.setting('number_counter', '0')), Number(this.setting('number_year', '0')), input.date, pattern)
+    let number = formatInvoiceNumber(pattern, counter, input.date)
+    // Nach einem Formatwechsel könnte eine Nummer schon vergeben sein: dann weiterzählen.
+    const taken = this.db.prepare('SELECT 1 FROM invoice WHERE number = ?')
+    while (taken.get(number)) number = formatInvoiceNumber(pattern, ++counter, input.date)
     return this.tx(() => {
       const id = Number(this.db.prepare(
         'INSERT INTO invoice(number,date,due_days,layout_id,diagnosis,issuer_id,customer_id) VALUES(?,?,?,?,?,?,?)'
-      ).run(number, input.date, input.dueDays ?? 14, input.layoutId ?? 'modern', input.diagnosis, input.issuerId, input.customerId).lastInsertRowid)
+      ).run(number, input.date, input.dueDays ?? this.getDefaultDueDays(), input.layoutId ?? 'modern', input.diagnosis, input.issuerId, input.customerId).lastInsertRowid)
       this.replaceLines(id, input.lines)
       this.setSetting('number_counter', String(counter))
       this.setSetting('number_year', input.date.slice(0, 4))
@@ -328,6 +340,40 @@ export class Repo {
 
   listCatalog(): CatalogItem[] {
     return (this.db.prepare('SELECT * FROM catalog_item ORDER BY schedule, CAST(code AS INTEGER), code').all() as Row[]).map(toCatalog)
+  }
+
+  /** Gestaltung der Rechnung (Schrift, Logo, Spalten, Texte …), fehlende Werte = Standard. */
+  getDesign(): Design {
+    try { return mergeDesign(JSON.parse(this.setting('design', '{}'))) } catch { return mergeDesign({}) }
+  }
+
+  setDesign(d: Design): Design {
+    if (d.logo && d.logo.length > MAX_LOGO_BYTES * 1.37) throw new Error('Das Logo ist zu groß (höchstens 600 KB).')
+    const merged = mergeDesign(d)
+    this.setSetting('design', JSON.stringify(merged))
+    return merged
+  }
+
+  getDefaultDueDays(): number {
+    return Number(this.setting('default_due_days', '14'))
+  }
+
+  getInvoiceSettings(): InvoiceSettings {
+    const numberPattern = this.setting('number_pattern', '{n}-{yyyy}')
+    const lastCounter = Number(this.setting('number_counter', '0'))
+    const lastYear = Number(this.setting('number_year', '0'))
+    const today = new Date().toISOString().slice(0, 10)
+    const counter = nextCounter(lastCounter, lastYear, today, numberPattern)
+    return { numberPattern, defaultDueDays: this.getDefaultDueDays(), nextNumber: formatInvoiceNumber(numberPattern, counter, today), lastCounter, lastYear }
+  }
+
+  setInvoiceSettings(s: { numberPattern: string; defaultDueDays: number }): void {
+    const err = validateNumberPattern(s.numberPattern)
+    if (err) throw new Error(err)
+    const days = Math.round(Number(s.defaultDueDays))
+    if (!Number.isFinite(days) || days < 0 || days > 365) throw new Error('Das Zahlungsziel muss zwischen 0 und 365 Tagen liegen.')
+    this.setSetting('number_pattern', s.numberPattern.trim())
+    this.setSetting('default_due_days', String(days))
   }
 
   /** Primärfarbe für Oberfläche und Rechnung (Hex), Standard Petrol. */

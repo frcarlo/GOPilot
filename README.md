@@ -94,6 +94,14 @@ GOP-Katalog mit Autocomplete und CSV-Import, neue Rechnung mit fortlaufender Num
 
 Als Nächstes (M2): Stammdaten- und Kundenverwaltung in der Oberfläche, Rechnung abschließen (Status „fertig“, eingefrorener Snapshot), Storno.
 
+## Gestaltung
+
+Eigene Rubrik „Gestaltung“ in der Seitenleiste, alle Änderungen gelten sofort (mit Vorschau):
+Primärfarbe, Schrift (Modern = Source Sans 3, Klassisch = Source Serif 4, Neutral = Inter, alle OFL und eingebettet)
+und Schriftgröße, eigenes Logo, Briefkopf links/zentriert/rechts und Linie an/aus, Spalten GOP-Ziffer/Punkte/Faktor,
+Inhalte der Fußzeile, GiroCode an/aus, Textbausteine mit Platzhaltern sowie Format der Rechnungsnummer und
+Standard-Zahlungsziel. Bestehende Rechnungsnummern bleiben unverändert. Gespeichert wird in der Tabelle `settings`.
+
 ## Release erstellen
 
 Version hochzählen und Tag pushen, den Rest erledigt GitHub Actions:

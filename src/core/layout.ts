@@ -24,6 +24,8 @@ export interface LayoutConfig {
 }
 
 export interface LoadedLayout {
+  /** @font-face-Regeln je Schriftfamilie (data-URL). */
+  fontFaces: Record<string, string>
   dir: string
   config: LayoutConfig
   template: string
@@ -35,13 +37,16 @@ export function loadLayout(dir: string): LoadedLayout {
   const template = readFileSync(join(dir, config.template), 'utf8')
   let css = readFileSync(join(dir, config.stylesheet), 'utf8')
   // Schriften als data-URL einbetten: Vorschau und PDF sehen auf jedem System gleich aus.
-  const faces = (config.fonts ?? []).map((f) => {
+  // Nur die gewählte Schrift wird eingebettet (fontFaces je Familie, siehe render.ts).
+  const fontFaces: Record<string, string> = {}
+  for (const f of config.fonts ?? []) {
     const b64 = readFileSync(join(dir, f.file)).toString('base64')
-    return `@font-face{font-family:'${f.family}';font-weight:${f.weight};src:url(data:font/woff2;base64,${b64}) format('woff2');}`
-  })
+    fontFaces[f.family] = (fontFaces[f.family] ?? '') +
+      `@font-face{font-family:'${f.family}';font-weight:${f.weight};src:url(data:font/woff2;base64,${b64}) format('woff2');}\n`
+  }
   const vars = Object.entries(config.theme ?? {}).map(([k, v]) => `--${k}:${v};`).join('')
-  css = `${faces.join('\n')}\n:root{${vars}}\n${css}`
-  return { dir, config, template, css }
+  css = `:root{${vars}}\n${css}`
+  return { dir, config, template, css, fontFaces }
 }
 
 /** Alle Layouts aus einem oder mehreren Ordnern (Benutzerordner überschreibt mitgelieferte). */

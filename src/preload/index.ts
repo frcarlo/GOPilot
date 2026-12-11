@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { CatalogItem, Invoice, Issuer } from '../core/types'
-import type { InvoiceSummary } from '../main/db'
+import type { InvoiceSettings, InvoiceSummary } from '../main/db'
+import type { Design } from '../core/design'
 
 const api = {
   listInvoices: (): Promise<InvoiceSummary[]> => ipcRenderer.invoke('invoices:list'),
@@ -15,6 +16,12 @@ const api = {
   newInvoice: (fromId: number): Promise<number> => ipcRenderer.invoke('invoice:new', fromId),
   getIssuer: (): Promise<Issuer> => ipcRenderer.invoke('issuer:get'),
   getAccent: (): Promise<string> => ipcRenderer.invoke('accent:get'),
+  getDesign: (): Promise<Design> => ipcRenderer.invoke('design:get'),
+  setDesign: (d: Design): Promise<Design> => ipcRenderer.invoke('design:set', d),
+  getInvoiceSettings: (): Promise<InvoiceSettings> => ipcRenderer.invoke('invoiceSettings:get'),
+  setInvoiceSettings: (v: { numberPattern: string; defaultDueDays: number }): Promise<InvoiceSettings> => ipcRenderer.invoke('invoiceSettings:set', v),
+  layoutTexts: (): Promise<Record<string, string>> => ipcRenderer.invoke('layout:texts'),
+  pickLogo: (): Promise<string | null> => ipcRenderer.invoke('logo:pick'),
   setAccent: (hex: string): Promise<string> => ipcRenderer.invoke('accent:set', hex),
   saveIssuer: (i: Issuer): Promise<Issuer> => ipcRenderer.invoke('issuer:save', i),
   listCatalog: (): Promise<CatalogItem[]> => ipcRenderer.invoke('catalog:list'),

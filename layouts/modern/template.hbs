@@ -10,8 +10,9 @@
 </head>
 <body>
 <div class="sheet">
-  <header>
+  <header class="align-{{design.headerAlign}}{{#unless design.headerLine}} noline{{/unless}}">
     <div class="brand">
+      {{#if design.logo}}<img class="logo" src="{{design.logo}}" alt="" style="height: {{design.logoHeight}}mm">{{/if}}
       <div><b>{{issuer.practice}}</b><span>{{issuer.name}} · {{issuer.role}}</span></div>
     </div>
     <div class="hdr-r">{{issuer.street}}<br>{{issuer.city}}{{#if issuer.phone}}<br>Tel. {{issuer.phone}}{{/if}}{{#if issuer.email}}<br>{{issuer.email}}{{/if}}</div>
@@ -42,15 +43,16 @@
   {{/if}}
 
   <table>
-    <thead><tr><th>Datum</th><th>GOP</th><th>Leistung</th><th class="num">Faktor</th><th class="num">Betrag</th></tr></thead>
+    <thead><tr><th>Datum</th>{{#if design.columns.code}}<th>GOP</th>{{/if}}<th>Leistung</th>{{#if design.columns.points}}<th class="num">Punkte</th>{{/if}}{{#if design.columns.factor}}<th class="num">Faktor</th>{{/if}}<th class="num">Betrag</th></tr></thead>
     <tbody>
     {{#each totals.groups}}
       {{#each lines}}
       <tr class="{{#if @first}}grp{{/if}}">
         <td>{{#if @first}}{{date ../serviceDate}}{{/if}}</td>
-        <td>{{code}}</td>
+        {{#if ../../design.columns.code}}<td>{{code}}</td>{{/if}}
         <td>{{text}}{{#if justification}}<div class="just">Begründung: {{justification}}</div>{{/if}}</td>
-        <td class="num">{{factor factor}}</td>
+        {{#if ../../design.columns.points}}<td class="num">{{points}}</td>{{/if}}
+        {{#if ../../design.columns.factor}}<td class="num">{{factor factor}}</td>{{/if}}
         <td class="num">{{eur cents}}</td>
       </tr>
       {{/each}}
@@ -70,14 +72,14 @@
   <div class="pay"><div><p><b>Bitte keine Zahlung leisten.</b></p><p>Bereits gezahlte Beträge zur Rechnung {{invoice.refNumber}} werden erstattet.</p></div></div>
   {{else}}{{#show blocks.payment}}
   <div class="pay">
-    {{#show blocks.girocode}}{{{qrSvg}}}{{/show}}
+    {{{qrSvg}}}
     <div>
       <p><b>{{texts.payment}}</b></p>
       <p><span class="k">Empfänger</span>{{issuer.accountHolder}}</p>
       <p><span class="k">IBAN</span>{{issuer.iban}}</p>
       <p><span class="k">BIC / Bank</span>{{issuer.bic}} · {{issuer.bankName}}</p>
       <p><span class="k">Verwendungszweck</span>{{remittance}}</p>
-      {{#show blocks.girocode}}<p class="hint">{{texts.qrHint}}</p>{{/show}}
+      {{#if qrSvg}}<p class="hint">{{texts.qrHint}}</p>{{/if}}
     </div>
   </div>
   {{/show}}{{/if}}
@@ -85,10 +87,10 @@
   <div class="close">{{texts.closing}}<div class="sig">{{issuer.name}}</div><div class="muted">{{issuer.role}}</div></div>
 
   <footer>
-    <div><b>{{issuer.practice}}</b><br>{{issuer.name}}<br>{{issuer.street}}, {{issuer.city}}</div>
-    <div><b>Kontakt</b>{{#if issuer.phone}}<br>Tel. {{issuer.phone}}{{/if}}{{#if issuer.fax}}<br>Fax {{issuer.fax}}{{/if}}{{#if issuer.email}}<br>{{issuer.email}}{{/if}}</div>
-    <div><b>Bankverbindung</b><br>{{issuer.bankName}}<br>IBAN {{issuer.iban}}</div>
-    <div><b>Steuer und Abrechnung</b><br>Steuernr. {{issuer.taxNo}}<br>BSNR {{issuer.bsnr}} · LANR {{issuer.lanr}}</div>
+    {{#if design.footer.practice}}<div><b>{{issuer.practice}}</b><br>{{issuer.name}}<br>{{issuer.street}}, {{issuer.city}}</div>{{/if}}
+    {{#if design.footer.contact}}<div><b>Kontakt</b>{{#if issuer.phone}}<br>Tel. {{issuer.phone}}{{/if}}{{#if issuer.fax}}<br>Fax {{issuer.fax}}{{/if}}{{#if issuer.email}}<br>{{issuer.email}}{{/if}}</div>{{/if}}
+    {{#if design.footer.bank}}<div><b>Bankverbindung</b><br>{{issuer.bankName}}<br>IBAN {{issuer.iban}}</div>{{/if}}
+    {{#if design.footer.tax}}<div><b>Steuer und Abrechnung</b><br>Steuernr. {{issuer.taxNo}}<br>BSNR {{issuer.bsnr}} · LANR {{issuer.lanr}}</div>{{/if}}
   </footer>
 </div>
 </body>

@@ -94,3 +94,77 @@ describe('Rechnungstext', () => {
     repo.close()
   })
 })
+
+describe('Gestaltung', () => {
+  const setup = async () => {
+    const { loadLayout } = await import('../core/layout')
+    const { renderInvoiceHtml } = await import('../core/render')
+    const { join } = await import('node:path')
+    const layout = loadLayout(join(process.cwd(), 'layouts', 'modern'))
+    const repo = new Repo(':memory:')
+    const inv = repo.getInvoice(repo.listInvoices()[0].id)
+    return { layout, renderInvoiceHtml, repo, inv }
+  }
+
+  it('Standard sieht aus wie bisher', async () => {
+    const { layout, renderInvoiceHtml, repo, inv } = await setup()
+    const html = await renderInvoiceHtml(inv, layout, { design: repo.getDesign() })
+    expect(html).toContain("--font:'Source Sans 3';--base-size:10pt")
+    expect(html).toContain("font-family:'Source Sans 3'")
+    expect(html).not.toContain("font-family:'Inter'") // nur die gewählte Schrift wird eingebettet
+    expect(html).toContain('<th>GOP</th>')
+    expect(html).not.toContain('>Punkte</th>')
+    expect(html).toContain('<svg') // GiroCode
+    expect(html).toContain("counter(page)")
+    expect(html).toContain('class="align-left"')
+  })
+
+  it('wendet Schrift, Spalten, Texte, Logo, Fußzeile und GiroCode an', async () => {
+    const { layout, renderInvoiceHtml, repo, inv } = await setup()
+    const d = repo.setDesign({
+      ...repo.getDesign(), font: 'classic', fontSize: 11, headerAlign: 'center', headerLine: false,
+      logo: 'data:image/png;base64,iVBORw0KGgo=', columns: { code: false, points: true, factor: false },
+      footer: { practice: true, contact: false, bank: false, tax: false, pageNumbers: false }, girocode: false,
+      texts: { closing: 'Herzliche Grüße', intro: 'anbei {{leistungen}} für {{vorname}}:' }
+    })
+    const html = await renderInvoiceHtml(inv, layout, { design: d })
+    expect(html).toContain("--font:'Source Serif 4';--base-size:11pt")
+    expect(html).toContain('class="align-center noline"')
+    expect(html).toContain('<img class="logo" src="data:image/png;base64,iVBORw0KGgo')
+    expect(html).not.toContain('<th>GOP</th>')
+    expect(html).toContain('>Punkte</th>')
+    expect(html).not.toContain('>Faktor</th>')
+    expect(html).toContain('<td class="num">750</td>')
+    expect(html).toContain('Herzliche Grüße')
+    expect(html).toContain('anbei die folgenden Leistungen für Erika:')
+    expect(html).not.toContain('<svg')
+    expect(html).not.toContain('counter(page)')
+    expect(html).not.toContain('Bankverbindung</b>')
+    expect(html).not.toContain('@bottom-center')
+  })
+
+  it('ergänzt fehlende oder kaputte Werte mit Standard', async () => {
+    const { mergeDesign, DEFAULT_DESIGN } = await import('../core/design')
+    expect(mergeDesign(null)).toEqual(DEFAULT_DESIGN)
+    expect(mergeDesign({ font: 'comic', fontSize: 40, logo: 'javascript:alert(1)', columns: { points: true } })).toMatchObject({
+      font: 'modern', fontSize: 10, logo: '', columns: { code: true, points: true, factor: true }
+    })
+  })
+
+  it('Rechnungsnummer-Format und Zahlungsziel', async () => {
+    const { repo, inv } = await setup()
+    expect(() => repo.setInvoiceSettings({ numberPattern: '2026', defaultDueDays: 14 })).toThrow(/\{n\}/)
+    expect(() => repo.setInvoiceSettings({ numberPattern: '{n}', defaultDueDays: 999 })).toThrow()
+    repo.setInvoiceSettings({ numberPattern: '{yyyy}-{n:3}', defaultDueDays: 30 })
+    const id = repo.createInvoice({ date: '2026-12-11', issuerId: inv.issuer.id, customerId: inv.customer.id, diagnosis: '', lines: [] })
+    const created = repo.getInvoice(id)
+    expect(created.number).toBe('2026-003')
+    expect(created.dueDays).toBe(30)
+    expect(repo.getInvoice(inv.id).number).toBe('2-2026') // bestehende bleibt
+    // Kollision nach Formatwechsel: zählt weiter statt abzubrechen
+    repo.setInvoiceSettings({ numberPattern: '{n}-{yyyy}', defaultDueDays: 14 })
+    repo.db.prepare("UPDATE settings SET value='1' WHERE key='number_counter'").run()
+    const id2 = repo.createInvoice({ date: '2026-12-11', issuerId: inv.issuer.id, customerId: inv.customer.id, diagnosis: '', lines: [] })
+    expect(repo.getInvoice(id2).number).toBe('3-2026')
+  })
+})

@@ -9,10 +9,11 @@ import { GopInput } from './GopInput'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
 import { InvoiceTable } from './InvoiceTable'
+import { Design } from './Design'
 import { useAccent, useTheme, type ThemeMode } from './theme'
-import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconPlus, IconSettings, IconTrash } from './Icons'
+import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconPlus, IconSettings, IconTrash } from './Icons'
 
-type Tab = 'invoice' | 'catalog' | 'settings'
+type Tab = 'invoice' | 'catalog' | 'settings' | 'design'
 
 const safeCents = (l: InvoiceLine): number | null => {
   try { return lineCents(l) } catch { return null }
@@ -183,7 +184,8 @@ export function App() {
   const nav: [Tab, string, () => React.JSX.Element][] = [
     ['invoice', 'Rechnungen', IconInvoice],
     ['catalog', 'Leistungskatalog', IconCatalog],
-    ['settings', 'Stammdaten', IconSettings]
+    ['settings', 'Stammdaten', IconSettings],
+    ['design', 'Gestaltung', IconDesign]
   ]
 
   // Seitenleiste: die letzten 5, die geöffnete Rechnung bleibt immer sichtbar.
@@ -234,8 +236,10 @@ export function App() {
         </div>
       </aside>
 
-      {tab === 'settings' ? (
-        <main className="single"><Settings accent={accent} onAccent={setAccent} onSaved={() => { if (inv && !dirty) void open(inv.id, true) }} /></main>
+      {tab === 'design' ? (
+        <main className="single design-main"><Design accent={accent} onAccent={setAccent} invoice={inv} /></main>
+      ) : tab === 'settings' ? (
+        <main className="single"><Settings onSaved={() => { if (inv && !dirty) void open(inv.id, true) }} /></main>
       ) : tab === 'catalog' ? (
         <main className="single"><Catalog items={catalog} reload={reloadCatalog} /></main>
       ) : showAll ? (
