@@ -4,6 +4,7 @@ import { seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
 import { standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
 import { formatInvoiceNumber, nextCounter } from '../core/numbering'
 import { lineCents } from '../core/calc'
+import { DEFAULT_PACKAGES, normalizePackages, type ServicePackage } from '../core/packages'
 import { decField, encField, isEncrypted } from './crypto'
 import { DEFAULT_ACCENT, normalizeHex } from '../core/color'
 import { MAX_LOGO_BYTES, mergeDesign, validateNumberPattern, type Design } from '../core/design'
@@ -464,6 +465,21 @@ export class Repo {
     if (!Number.isFinite(days) || days < 0 || days > 365) throw new Error('Das Zahlungsziel muss zwischen 0 und 365 Tagen liegen.')
     this.setSetting('number_pattern', s.numberPattern.trim())
     this.setSetting('default_due_days', String(days))
+  }
+
+  /** Leistungspakete (Standard: Einzeltherapie = 870 + 801). */
+  getPackages(): ServicePackage[] {
+    try { return normalizePackages(JSON.parse(this.setting('packages', JSON.stringify(DEFAULT_PACKAGES)))) } catch { return DEFAULT_PACKAGES }
+  }
+
+  setPackages(list: ServicePackage[]): ServicePackage[] {
+    if (list.some((p) => !p.name?.trim())) throw new Error('Jedes Paket braucht einen Namen.')
+    if (list.some((p) => !p.codes?.length)) throw new Error('Jedes Paket braucht mindestens eine Ziffer.')
+    const names = list.map((p) => p.name.trim().toLowerCase())
+    if (new Set(names).size !== names.length) throw new Error('Zwei Pakete haben denselben Namen.')
+    const clean = normalizePackages(list)
+    this.setSetting('packages', JSON.stringify(clean))
+    return clean
   }
 
   /** Primärfarbe für Oberfläche und Rechnung (Hex), Standard Petrol. */

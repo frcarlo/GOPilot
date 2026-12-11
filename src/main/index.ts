@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import type { ServicePackage } from '../core/packages'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Repo } from './db'
@@ -184,6 +185,8 @@ function registerIpc(): void {
   })
   ipcMain.handle('accent:get', () => R().getAccent())
   ipcMain.handle('accent:set', (_e, hex: string) => R().setAccent(hex))
+  ipcMain.handle('packages:get', () => R().getPackages())
+  ipcMain.handle('packages:set', (_e, list: ServicePackage[]) => R().setPackages(list))
   ipcMain.handle('catalog:list', () => R().listCatalog())
   ipcMain.handle('catalog:upsert', (_e, item: Omit<CatalogItem, 'id'>) => R().upsertCatalogItem(item))
   ipcMain.handle('catalog:delete', (_e, id: number) => R().deleteCatalogItem(id))

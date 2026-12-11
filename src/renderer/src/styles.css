@@ -126,8 +126,16 @@ table.lines { width: 100%; border-collapse: collapse; table-layout: fixed; }
 
 /* Feste Leiste mit Summe */
 .totalbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); background: var(--panel); }
-.adds { display: flex; gap: 8px; }
-.totalbar .sum { display: flex; align-items: baseline; gap: 14px; }
+.adds { display: flex; gap: 8px; flex-wrap: wrap; }
+.adds .pkg-btn { border-style: dashed; }
+.packages { margin-bottom: 32px; }
+.pkg-table td input { width: 100%; }
+.pkg-table td:nth-child(1) { width: 32%; }
+.pkg-table td:nth-child(3) { width: 110px; }
+.pkg-table td:nth-child(4) { width: 44px; }
+.err-text { color: var(--err); font-size: 12.5px; }
+.pkg-table .err-text { display: block; margin-top: 3px; }
+.totalbar .sum { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; flex: none; }
 .totalbar .sum span { color: var(--muted); font-size: 13px; }
 .totalbar .sum b { font-size: 20px; font-variant-numeric: tabular-nums; }
 

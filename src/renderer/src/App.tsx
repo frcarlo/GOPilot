@@ -6,6 +6,7 @@ import { lineCents, computeTotals } from '../../core/calc'
 import { formatEur } from '../../core/money'
 import { formatDate } from '../../core/dates'
 import { GopInput } from './GopInput'
+import { packageLines, type ServicePackage } from '../../core/packages'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
 import { InvoiceTable } from './InvoiceTable'
@@ -35,6 +36,7 @@ export function App() {
   const [inv, setInv] = useState<Invoice | null>(null)
   const [dirty, setDirty] = useState(false)
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
+  const [packages, setPackages] = useState<ServicePackage[]>([])
   const [layouts, setLayouts] = useState<{ id: string; name: string }[]>([])
   const [html, setHtml] = useState('')
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null)
@@ -75,6 +77,7 @@ export function App() {
 
   useEffect(() => {
     reloadCatalog()
+    void window.api.getPackages().then(setPackages)
     void window.api.listLayouts().then(setLayouts)
     void reloadList().then((l) => { const first = l.find((r) => !r.archived) ?? l[0]; if (first) void open(first.id, true) })
   }, [])
@@ -109,6 +112,14 @@ export function App() {
     const date = localToday()
     if (inv.lines.some((l) => l.serviceDate === date)) return
     update({ lines: [...inv.lines, ...(template.length ? template : [blankLine(date)]).map((l) => ({ ...l, serviceDate: date }))] })
+  }
+
+  /** Fügt alle Positionen eines Pakets mit heutigem Datum an. */
+  const addPackage = (p: ServicePackage) => {
+    if (!inv) return
+    const { lines, missing } = packageLines(p, catalog, localToday())
+    if (missing.length) { notify(false, `Paket „${p.name}“: nicht im Katalog: ${missing.join(', ')}`); return }
+    update({ lines: [...inv.lines, ...lines] })
   }
 
   const save = async () => {
@@ -275,7 +286,7 @@ export function App() {
       ) : tab === 'settings' ? (
         <main className="single"><Settings onSaved={() => { if (inv && !dirty) void open(inv.id, true) }} /></main>
       ) : tab === 'catalog' ? (
-        <main className="single"><Catalog items={catalog} reload={reloadCatalog} /></main>
+        <main className="single"><Catalog items={catalog} reload={reloadCatalog} packages={packages} onPackages={setPackages} /></main>
       ) : showAll ? (
         <main className="single">
           <InvoiceTable list={list} currentId={inv?.id} statusLabel={statusLabel} onOpen={(id) => void open(id, inv?.id === id)} onNew={newInvoice} />
@@ -402,6 +413,9 @@ export function App() {
                   <button onClick={addLine}><IconPlus />Position</button>
                   <button onClick={addSession} disabled={sessionToday}
                     title={sessionToday ? 'Für heute ist schon eine Sitzung eingetragen' : 'Kopiert die Positionen des letzten Tages auf heute'}><IconPlus />Sitzung</button>
+                  {packages.map((p) => (
+                    <button key={p.name} className="pkg-btn" onClick={() => addPackage(p)} title={`Fügt ${p.codes.join(' + ')} mit heutigem Datum hinzu`}><IconPlus />{p.name}</button>
+                  ))}
                 </>}
               </div>
               <div className="sum">

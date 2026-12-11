@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ServicePackage } from '../core/packages'
 import type { CatalogItem, Invoice, Issuer } from '../core/types'
 import type { InvoiceSettings, InvoiceSummary } from '../main/db'
 import type { Design } from '../core/design'
@@ -35,6 +36,8 @@ const api = {
   pickLogo: (): Promise<string | null> => ipcRenderer.invoke('logo:pick'),
   setAccent: (hex: string): Promise<string> => ipcRenderer.invoke('accent:set', hex),
   saveIssuer: (i: Issuer): Promise<Issuer> => ipcRenderer.invoke('issuer:save', i),
+  getPackages: (): Promise<ServicePackage[]> => ipcRenderer.invoke('packages:get'),
+  setPackages: (list: ServicePackage[]): Promise<ServicePackage[]> => ipcRenderer.invoke('packages:set', list),
   listCatalog: (): Promise<CatalogItem[]> => ipcRenderer.invoke('catalog:list'),
   upsertCatalog: (item: Omit<CatalogItem, 'id'>): Promise<void> => ipcRenderer.invoke('catalog:upsert', item),
   deleteCatalog: (id: number): Promise<void> => ipcRenderer.invoke('catalog:delete', id),

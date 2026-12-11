@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { CatalogItem } from '../../core/types'
+import type { ServicePackage } from '../../core/packages'
+import { Packages } from './Packages'
 
 const empty: Omit<CatalogItem, 'id'> = { code: '', schedule: 'GOP', text: '', points: null, defaultFactor: '2.3', fixedCents: null }
 
 /** Katalog der Ziffern: anlegen, ändern, löschen, CSV importieren. */
-export function Catalog(props: { items: CatalogItem[]; reload: () => void }) {
+export function Catalog(props: { items: CatalogItem[]; reload: () => void; packages: ServicePackage[]; onPackages: (l: ServicePackage[]) => void }) {
   const [draft, setDraft] = useState<Omit<CatalogItem, 'id'>>(empty)
   const [msg, setMsg] = useState('')
 
@@ -18,6 +20,7 @@ export function Catalog(props: { items: CatalogItem[]; reload: () => void }) {
 
   return (
     <div className="catalog">
+      <Packages catalog={props.items} packages={props.packages} onSaved={props.onPackages} />
       <h2>Leistungskatalog</h2>
       <p className="muted">Betrag = Punkte × 5,82873 Cent × Faktor. Für Leistungen ohne Punkte einen Festpreis eintragen.</p>
       <table className="grid">
