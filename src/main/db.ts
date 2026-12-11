@@ -48,7 +48,7 @@ const toIssuer = (r: Row): Issuer => ({
   iban: r.iban as string, bic: r.bic as string
 })
 const toCustomer = (r: Row): Customer => ({
-  id: r.id as number, salutation: r.salutation as string, firstName: r.first_name as string,
+  id: r.id as number, salutation: r.salutation as string, title: (r.title as string) ?? '', firstName: r.first_name as string,
   lastName: r.last_name as string, street: r.street as string, city: r.city as string, diagnosis: r.diagnosis as string
 })
 const toCatalog = (r: Row): CatalogItem => ({
@@ -108,6 +108,8 @@ export class Repo {
     add('finalized_at', 'TEXT')
     add('paid_at', 'TEXT')
     add('pdf_path', 'TEXT')
+    const ccols = new Set((this.db.prepare('PRAGMA table_info(customer)').all() as Row[]).map((r) => r.name as string))
+    if (!ccols.has('title')) this.db.exec("ALTER TABLE customer ADD COLUMN title TEXT NOT NULL DEFAULT ''")
   }
 
   /** Transaktion über SAVEPOINT, daher auch verschachtelt nutzbar. */
@@ -216,13 +218,13 @@ export class Repo {
 
   createCustomer(c: Omit<Customer, 'id'>): number {
     return Number(this.db.prepare(
-      'INSERT INTO customer(salutation,first_name,last_name,street,city,diagnosis) VALUES(?,?,?,?,?,?)'
-    ).run(c.salutation, c.firstName, c.lastName, c.street, c.city, c.diagnosis).lastInsertRowid)
+      'INSERT INTO customer(salutation,title,first_name,last_name,street,city,diagnosis) VALUES(?,?,?,?,?,?,?)'
+    ).run(c.salutation, c.title ?? '', c.firstName, c.lastName, c.street, c.city, c.diagnosis).lastInsertRowid)
   }
 
   updateCustomer(c: Customer): void {
-    this.db.prepare('UPDATE customer SET salutation=?, first_name=?, last_name=?, street=?, city=?, diagnosis=? WHERE id=?')
-      .run(c.salutation, c.firstName, c.lastName, c.street, c.city, c.diagnosis, c.id)
+    this.db.prepare('UPDATE customer SET salutation=?, title=?, first_name=?, last_name=?, street=?, city=?, diagnosis=? WHERE id=?')
+      .run(c.salutation, c.title ?? '', c.firstName, c.lastName, c.street, c.city, c.diagnosis, c.id)
   }
 
   private now(): string {
@@ -307,7 +309,7 @@ export class Repo {
       totals.set(l.invoice_id as number, (totals.get(l.invoice_id as number) ?? 0) + cents)
     }
     return (this.db.prepare(
-      `SELECT i.id, i.number, i.date, i.status, i.kind, c.first_name || ' ' || c.last_name AS customerName
+      `SELECT i.id, i.number, i.date, i.status, i.kind, TRIM(COALESCE(NULLIF(c.title, '') || ' ', '') || c.first_name || ' ' || c.last_name) AS customerName
        FROM invoice i JOIN customer c ON c.id = i.customer_id ORDER BY i.date DESC, i.id DESC`
     ).all() as Row[]).map((r) => ({
       id: r.id as number, number: r.number as string, date: r.date as string, status: r.status as string,

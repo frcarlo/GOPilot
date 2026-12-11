@@ -50,6 +50,7 @@ export const TEXT_PLACEHOLDERS: { key: string; hint: string }[] = [
   { key: 'briefanrede', hint: 'Sehr geehrte Frau Mustermann' },
   { key: 'leistungen', hint: 'die folgende Leistung / die folgenden Leistungen' },
   { key: 'anrede', hint: 'Frau / Herr' },
+  { key: 'titel', hint: 'Dr., Prof. Dr. …' },
   { key: 'vorname', hint: 'Vorname' },
   { key: 'name', hint: 'Nachname' },
   { key: 'nummer', hint: 'Rechnungsnummer' },

@@ -298,6 +298,9 @@ export function App() {
                         <option>Frau</option><option>Herr</option><option value="">(keine)</option>
                       </select>
                     </label>
+                    <label>Titel<input value={inv.customer.title ?? ''} list="titles" placeholder="optional" disabled={!editable} onChange={(e) => updateCustomer({ title: e.target.value })} />
+                      <datalist id="titles"><option value="Dr." /><option value="Dr. med." /><option value="Prof." /><option value="Prof. Dr." /><option value="Dipl.-Ing." /></datalist>
+                    </label>
                     <label>Vorname<input value={inv.customer.firstName} disabled={!editable} onChange={(e) => updateCustomer({ firstName: e.target.value })} /></label>
                     <label>Name<input value={inv.customer.lastName} disabled={!editable} onChange={(e) => updateCustomer({ lastName: e.target.value })} /></label>
                   </div>

@@ -50,12 +50,15 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
   const totals = computeTotals(invoice)
   const { issuer, customer } = invoice
   const sal = customer.salutation.trim()
-  const briefanrede = sal === 'Herr' ? `Sehr geehrter Herr ${customer.lastName}`
-    : sal === 'Frau' ? `Sehr geehrte Frau ${customer.lastName}`
-    : `Guten Tag ${[customer.firstName, customer.lastName].filter(Boolean).join(' ')}`
+  const title = (customer.title ?? '').trim()
+  const titledLast = [title, customer.lastName].filter(Boolean).join(' ')
+  const briefanrede = sal === 'Herr' ? `Sehr geehrter Herr ${titledLast}`
+    : sal === 'Frau' ? `Sehr geehrte Frau ${titledLast}`
+    : `Guten Tag ${[title, customer.firstName, customer.lastName].filter(Boolean).join(' ')}`
   const vars: Record<string, string> = {
     briefanrede,
     anrede: customer.salutation,
+    titel: title,
     vorname: customer.firstName,
     name: customer.lastName,
     nummer: invoice.number,

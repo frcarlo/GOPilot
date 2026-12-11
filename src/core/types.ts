@@ -21,6 +21,8 @@ export interface Issuer {
 export interface Customer {
   id: number
   salutation: string
+  /** Akademischer Titel, z. B. „Dr.“ oder „Prof. Dr.“ (optional). */
+  title?: string
   firstName: string
   lastName: string
   street: string

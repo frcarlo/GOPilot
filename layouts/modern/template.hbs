@@ -21,7 +21,7 @@
   <div class="top">
     <div class="addr">
       <div class="sender">{{issuer.name}} · {{issuer.street}} · {{issuer.city}}</div>
-      {{#if customer.salutation}}{{customer.salutation}}<br>{{/if}}{{customer.firstName}} {{customer.lastName}}<br>{{customer.street}}<br>{{customer.city}}
+      {{#if customer.salutation}}{{customer.salutation}}<br>{{/if}}{{#if customer.title}}{{customer.title}} {{/if}}{{customer.firstName}} {{customer.lastName}}<br>{{customer.street}}<br>{{customer.city}}
     </div>
     <div class="info">
       <div><span>Rechnungsnr.</span><b>{{invoice.number}}</b></div>
