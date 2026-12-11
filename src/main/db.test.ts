@@ -317,3 +317,39 @@ describe('Analogziffern', () => {
     repo.close()
   })
 })
+
+describe('Gestaltung pro Rechnung', () => {
+  it('überschreibt Texte, Spalten und Farbe nur für diese Rechnung und friert beim Abschließen ein', async () => {
+    const { loadLayout } = await import('../core/layout')
+    const { renderInvoiceHtml } = await import('../core/render')
+    const { join } = await import('node:path')
+    const layout = loadLayout(join(__dirname, '../../layouts/modern'))
+    const repo = new Repo(':memory:')
+    const id = repo.listInvoices()[0].id
+    const inv = repo.getInvoice(id)
+    repo.updateDraft({ ...inv, design: { texts: { intro: 'Für die Begutachtung berechne ich:' }, columns: { points: true }, accent: '#8c2f4a' } })
+    const d = repo.getInvoice(id)
+    expect(d.design).toEqual({ texts: { intro: 'Für die Begutachtung berechne ich:' }, columns: { points: true }, accent: '#8c2f4a' })
+    const opts = repo.renderOptions(d)
+    expect(opts.accent).toBe('#8c2f4a')
+    expect(opts.design.columns.points).toBe(true)
+    const html = await renderInvoiceHtml(d, layout, opts)
+    expect(html).toContain('Für die Begutachtung berechne ich:')
+    // andere Rechnungen bleiben beim Standard
+    const other = repo.copy(id, '2026-12-11')
+    expect(repo.renderOptions(repo.getInvoice(other)).design.texts.intro).toBe('Für die Begutachtung berechne ich:') // Kopie übernimmt die Abweichung
+    const fresh = repo.createInvoice({ date: '2026-12-11', issuerId: d.issuer.id, customerId: d.customer.id, diagnosis: '', lines: d.lines })
+    expect(repo.renderOptions(repo.getInvoice(fresh)).design.texts.intro).toBeUndefined()
+    // Zurücksetzen
+    repo.updateDraft({ ...repo.getInvoice(other), design: {} })
+    expect(repo.getInvoice(other).design).toBeUndefined()
+    // Abschließen friert ein: spätere Änderung des Standards ändert die Rechnung nicht
+    repo.finalize(id)
+    repo.setDesign({ ...repo.getDesign(), font: 'classic', columns: { code: false, points: false, factor: false } })
+    const fin = repo.renderOptions(repo.getInvoice(id))
+    expect(fin.design.font).toBe('modern')
+    expect(fin.design.columns).toEqual({ code: true, points: true, factor: true })
+    expect(fin.accent).toBe('#8c2f4a')
+    repo.close()
+  })
+})

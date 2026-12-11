@@ -8,7 +8,7 @@ import { lineCents } from '../core/calc'
 import { DEFAULT_PACKAGES, normalizePackages, type ServicePackage } from '../core/packages'
 import { decField, encField, isEncrypted } from './crypto'
 import { DEFAULT_ACCENT, normalizeHex } from '../core/color'
-import { MAX_LOGO_BYTES, mergeDesign, validateNumberPattern, type Design } from '../core/design'
+import { applyInvoiceDesign, cleanInvoiceDesign, MAX_LOGO_BYTES, mergeDesign, validateNumberPattern, type Design, type InvoiceDesign } from '../core/design'
 
 const lineCentsSafe = (l: InvoiceLine): number => lineCents(l)
 
@@ -188,6 +188,7 @@ export class Repo {
     add('pdf_path', 'TEXT')
     add('archived', 'INTEGER NOT NULL DEFAULT 0')
     add('tax', 'TEXT')
+    add('design', 'TEXT')
     const ccols = new Set((this.db.prepare('PRAGMA table_info(customer)').all() as Row[]).map((r) => r.name as string))
     if (!ccols.has('title')) this.db.exec("ALTER TABLE customer ADD COLUMN title TEXT NOT NULL DEFAULT ''")
   }
@@ -242,7 +243,7 @@ export class Repo {
   }
 
   /** Vergibt die nächste Nummer und legt einen Entwurf an. */
-  createInvoice(input: { date: string; issuerId: number; customerId: number; diagnosis: string; lines: InvoiceLine[]; layoutId?: string; dueDays?: number; tax?: TaxSetting }): number {
+  createInvoice(input: { date: string; issuerId: number; customerId: number; diagnosis: string; lines: InvoiceLine[]; layoutId?: string; dueDays?: number; tax?: TaxSetting; design?: InvoiceDesign }): number {
     const pattern = this.setting('number_pattern', '{n}-{yyyy}')
     let counter = nextCounter(Number(this.setting('number_counter', '0')), Number(this.setting('number_year', '0')), input.date, pattern)
     let number = formatInvoiceNumber(pattern, counter, input.date)
@@ -251,9 +252,9 @@ export class Repo {
     while (taken.get(number)) number = formatInvoiceNumber(pattern, ++counter, input.date)
     return this.tx(() => {
       const id = Number(this.db.prepare(
-        'INSERT INTO invoice(number,date,due_days,layout_id,diagnosis,issuer_id,customer_id,tax) VALUES(?,?,?,?,?,?,?,?)'
+        'INSERT INTO invoice(number,date,due_days,layout_id,diagnosis,issuer_id,customer_id,tax,design) VALUES(?,?,?,?,?,?,?,?,?)'
       ).run(number, input.date, input.dueDays ?? this.getDefaultDueDays(), input.layoutId ?? 'modern', this.e(input.diagnosis), input.issuerId, input.customerId,
-        JSON.stringify(normalizeTax(input.tax ?? this.getDefaultTax()))).lastInsertRowid)
+        JSON.stringify(normalizeTax(input.tax ?? this.getDefaultTax())), this.designJson(input.design)).lastInsertRowid)
       this.replaceLines(id, input.lines)
       this.setSetting('number_counter', String(counter))
       this.setSetting('number_year', input.date.slice(0, 4))
@@ -270,7 +271,7 @@ export class Repo {
   }
 
   /** Speichert Kopf und Positionen eines Entwurfs. Fertige Rechnungen sind gesperrt. */
-  updateDraft(inv: Pick<Invoice, 'id' | 'date' | 'dueDays' | 'diagnosis' | 'layoutId' | 'lines' | 'tax'> & { customer?: Customer }): void {
+  updateDraft(inv: Pick<Invoice, 'id' | 'date' | 'dueDays' | 'diagnosis' | 'layoutId' | 'lines' | 'tax' | 'design'> & { customer?: Customer }): void {
     const cur = this.db.prepare('SELECT status FROM invoice WHERE id = ?').get(inv.id) as Row | undefined
     if (!cur) throw new Error(`Rechnung ${inv.id} nicht gefunden`)
     if (cur.status !== 'draft') throw new Error('Fertige Rechnungen können nicht mehr geändert werden')
@@ -278,6 +279,7 @@ export class Repo {
       this.db.prepare('UPDATE invoice SET date=?, due_days=?, diagnosis=?, layout_id=? WHERE id=?')
         .run(inv.date, inv.dueDays, this.e(inv.diagnosis), inv.layoutId, inv.id)
       this.replaceLines(inv.id, inv.lines)
+      if ('design' in inv) this.db.prepare('UPDATE invoice SET design=? WHERE id=?').run(this.designJson(inv.design), inv.id)
       if (inv.tax) this.db.prepare('UPDATE invoice SET tax=? WHERE id=?').run(JSON.stringify(normalizeTax(inv.tax)), inv.id)
       if (inv.customer) this.updateCustomer({ ...inv.customer, diagnosis: inv.diagnosis })
     })
@@ -331,7 +333,9 @@ export class Repo {
     const problems = this.checkFinalizable(inv)
     if (problems.length) throw new Error(problems.join(' '))
     const at = this.now()
-    const snap: Invoice = { ...inv, status: 'final', finalizedAt: at }
+    // Gestaltung einfrieren, damit spätere Änderungen in der Rubrik Gestaltung die Rechnung nicht verändern.
+    const eff = this.renderOptions(inv)
+    const snap: Invoice = { ...inv, status: 'final', finalizedAt: at, design: { ...(inv.design ?? {}), frozen: eff.design, accent: eff.accent } }
     this.db.prepare("UPDATE invoice SET status='final', finalized_at=?, snapshot=? WHERE id=? AND status='draft'").run(at, this.e(JSON.stringify(snap)), id)
     return this.getInvoice(id)
   }
@@ -361,7 +365,7 @@ export class Repo {
       ...l, points: null, factor: l.factor, fixedCents: -lineCentsSafe(l)
     }))
     return this.tx(() => {
-      const sid = this.createInvoice({ date: today, issuerId: orig.issuer.id, customerId: orig.customer.id, diagnosis: orig.diagnosis, lines, layoutId: orig.layoutId, dueDays: 0, tax: orig.tax ?? { ...DEFAULT_TAX } })
+      const sid = this.createInvoice({ date: today, issuerId: orig.issuer.id, customerId: orig.customer.id, diagnosis: orig.diagnosis, lines, layoutId: orig.layoutId, dueDays: 0, tax: orig.tax ?? { ...DEFAULT_TAX }, design: orig.design })
       this.db.prepare("UPDATE invoice SET kind='storno', ref_number=? WHERE id=?").run(orig.number, sid)
       this.finalize(sid)
       const storno = this.getInvoice(sid)
@@ -408,7 +412,7 @@ export class Repo {
     const { id: _ignored, ...cust } = src.customer
     const customerId = this.createCustomer(cust)
     const lines = src.kind === 'storno' ? [] : src.lines
-    return this.createInvoice({ date: today, issuerId: this.getIssuer().id, customerId, diagnosis: src.diagnosis, lines, layoutId: src.layoutId, dueDays: src.dueDays, tax: src.tax })
+    return this.createInvoice({ date: today, issuerId: this.getIssuer().id, customerId, diagnosis: src.diagnosis, lines, layoutId: src.layoutId, dueDays: src.dueDays, tax: src.tax, design: src.design?.frozen ? { ...src.design, frozen: undefined } : src.design })
   }
 
   listInvoices(): InvoiceSummary[] {
@@ -450,7 +454,7 @@ export class Repo {
     }))
     return {
       id, number: r.number as string, date: r.date as string, dueDays: r.due_days as number,
-      layoutId: r.layout_id as string, diagnosis: this.d(r.diagnosis), tax: this.parseTax(r.tax),
+      layoutId: r.layout_id as string, diagnosis: this.d(r.diagnosis), tax: this.parseTax(r.tax), design: this.parseDesign(r.design),
       issuer, customer, lines, ...live
     }
   }
@@ -497,6 +501,21 @@ export class Repo {
   /** Umsatzsteuer für neue Rechnungen (Standard: steuerfrei nach § 4 Nr. 14 UStG). */
   getDefaultTax(): TaxSetting {
     try { return normalizeTax(JSON.parse(this.setting('default_tax', JSON.stringify(DEFAULT_TAX)))) } catch { return { ...DEFAULT_TAX } }
+  }
+
+  private designJson(o: InvoiceDesign | undefined): string | null {
+    const c = cleanInvoiceDesign(o)
+    return c ? JSON.stringify(c) : null
+  }
+
+  private parseDesign(v: unknown): InvoiceDesign | undefined {
+    if (!v) return undefined
+    try { return cleanInvoiceDesign(JSON.parse(v as string)) } catch { return undefined }
+  }
+
+  /** Gestaltung und Farbe, mit der diese Rechnung gedruckt wird. */
+  renderOptions(inv: Pick<Invoice, 'design'>): { design: Design; accent: string } {
+    return applyInvoiceDesign(this.getDesign(), this.getAccent(), inv.design)
   }
 
   private parseTax(v: unknown): TaxSetting | undefined {

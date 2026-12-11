@@ -8,6 +8,7 @@ import { formatDate } from '../../core/dates'
 import { GopInput } from './GopInput'
 import { AddMenu } from './AddMenu'
 import { TaxPicker } from './TaxPicker'
+import { InvoiceDesignPanel } from './InvoiceDesignPanel'
 import { packageLines, type ServicePackage } from '../../core/packages'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
@@ -409,6 +410,7 @@ export function App() {
                   </table>
                 )}
               </fieldset>
+              <InvoiceDesignPanel invoice={inv} editable={editable} accent={accent} onChange={(design) => update({ design })} />
             </div>
 
             <footer className="totalbar">

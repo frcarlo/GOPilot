@@ -5,7 +5,7 @@ import { formatInvoiceNumber, nextCounter } from '../../core/numbering'
 import { ACCENT_PRESETS, DEFAULT_ACCENT, normalizeHex } from '../../core/color'
 import { DEFAULT_DESIGN, FONTS, FONT_SIZES, TEXT_PLACEHOLDERS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice, type HeaderAlign } from '../../core/design'
 
-const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number }[] = [
+export const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number }[] = [
   { key: 'salutation', label: 'Anrede' },
   { key: 'intro', label: 'Einleitungssatz', rows: 2 },
   { key: 'taxNote', label: 'Hinweis unter der Summe' },

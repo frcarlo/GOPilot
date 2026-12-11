@@ -266,3 +266,12 @@ p.ok { color: var(--ok); }
   .fgrid.inv .tax-picker { grid-column: auto; }
   .fgrid.inv .diag { grid-column: 1 / -1; }
 }
+
+/* ---------- Gestaltung dieser Rechnung ---------- */
+.inv-design { margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.inv-design summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: 13px; }
+.inv-design summary .muted { font-weight: 400; }
+.inv-design-body { display: grid; gap: 12px; padding: 0 16px 16px; }
+.inv-design .fgrid.two { grid-template-columns: 1fr 1fr; }
+.inv-design .checks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.inv-design textarea { width: 100%; resize: vertical; font: inherit; }

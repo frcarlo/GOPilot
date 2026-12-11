@@ -77,6 +77,8 @@ export interface Invoice {
   archived?: boolean
   /** Umsatzsteuer dieser Rechnung; fehlt = steuerfrei */
   tax?: TaxSetting
+  /** abweichende Gestaltung dieser Rechnung */
+  design?: import('./design').InvoiceDesign
   layoutId: string
   diagnosis: string
   issuer: Issuer

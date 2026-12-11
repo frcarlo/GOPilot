@@ -81,6 +81,51 @@ export function mergeDesign(raw: unknown): Design {
   }
 }
 
+/**
+ * Abweichende Gestaltung einer einzelnen Rechnung. Fehlende Werte = Standard aus der Rubrik Gestaltung.
+ * Beim Abschließen wird die vollständige, wirksame Gestaltung eingefroren (frozen = true).
+ */
+export interface InvoiceDesign {
+  font?: FontChoice
+  columns?: Partial<Design['columns']>
+  girocode?: boolean
+  texts?: Partial<DesignTexts>
+  accent?: string
+  /** vollständige Gestaltung zum Zeitpunkt des Abschließens */
+  frozen?: Design
+}
+
+/** Bereinigt eine Abweichung; leere Werte fallen weg. Liefert undefined, wenn nichts abweicht. */
+export function cleanInvoiceDesign(o: InvoiceDesign | undefined): InvoiceDesign | undefined {
+  if (!o) return undefined
+  const out: InvoiceDesign = {}
+  if (o.font && o.font in FONTS) out.font = o.font
+  if (o.columns && Object.keys(o.columns).length) out.columns = { ...o.columns }
+  if (typeof o.girocode === 'boolean') out.girocode = o.girocode
+  const texts: Partial<DesignTexts> = {}
+  for (const [k, v] of Object.entries(o.texts ?? {})) if (typeof v === 'string' && v.trim()) texts[k as keyof DesignTexts] = v
+  if (Object.keys(texts).length) out.texts = texts
+  if (o.accent && /^#[0-9a-f]{6}$/i.test(o.accent)) out.accent = o.accent.toLowerCase()
+  if (o.frozen) out.frozen = mergeDesign(o.frozen)
+  return Object.keys(out).length ? out : undefined
+}
+
+/** Wirksame Gestaltung einer Rechnung: Standard + Abweichung (oder eingefrorener Stand). */
+export function applyInvoiceDesign(base: Design, baseAccent: string, o?: InvoiceDesign): { design: Design; accent: string } {
+  if (o?.frozen) return { design: mergeDesign(o.frozen), accent: o.accent ?? baseAccent }
+  if (!o) return { design: base, accent: baseAccent }
+  return {
+    design: mergeDesign({
+      ...base,
+      font: o.font ?? base.font,
+      girocode: o.girocode ?? base.girocode,
+      columns: { ...base.columns, ...(o.columns ?? {}) },
+      texts: { ...base.texts, ...(o.texts ?? {}) }
+    }),
+    accent: o.accent ?? baseAccent
+  }
+}
+
 /** Prüft ein Nummernmuster: es braucht {n}, sonst wären Nummern nicht eindeutig. */
 export function validateNumberPattern(p: string): string | null {
   if (!p.trim()) return 'Das Format darf nicht leer sein.'
