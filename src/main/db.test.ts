@@ -85,6 +85,7 @@ describe('Rechnungstext', () => {
     const repo = new Repo(':memory:')
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     const many = await renderInvoiceHtml(inv, layout)
+    expect(many).toContain('<p class="salutation">Sehr geehrte Frau Mustermann,</p>')
     expect(many).toContain('für die folgenden Leistungen nach GOP')
     expect(many).toContain('<p class="diagnosis"><span>ICD-10-Diagnosen:</span> F xy</p>')
     const one = await renderInvoiceHtml({ ...inv, diagnosis: '', lines: inv.lines.slice(0, 1) }, layout)

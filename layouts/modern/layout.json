@@ -17,7 +17,8 @@
     "tint": "#eef4f4"
   },
   "texts": {
-    "intro": "{{briefanrede}}, für {{leistungen}} nach GOP berechne ich Ihnen:",
+    "salutation": "{{briefanrede}},",
+    "intro": "für {{leistungen}} nach GOP berechne ich Ihnen:",
     "taxNote": "Umsatzsteuerfrei gemäß § 4 Nr. 14 UStG.",
     "payment": "Bitte überweisen Sie {{betrag}} bis zum {{faellig}}.",
     "qrHint": "GiroCode mit der Banking-App scannen, alle Daten sind vorausgefüllt.",

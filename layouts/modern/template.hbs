@@ -37,6 +37,7 @@
   {{else}}
   <h1>Rechnung {{invoice.number}}</h1>
   {{#show blocks.diagnosis}}{{#if invoice.diagnosis}}<p class="diagnosis"><span>{{blocks.diagnosis.label}}:</span> {{invoice.diagnosis}}</p>{{/if}}{{/show}}
+  <p class="salutation">{{texts.salutation}}</p>
   <p class="sub">{{texts.intro}}</p>
   {{/if}}
 
