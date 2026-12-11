@@ -62,13 +62,19 @@ Die Fußzeile im PDF kommt aus den `@page`-Randboxen (siehe `pageFooterCss` in `
 
 Tab „Katalog“: Ziffern anlegen, ändern, löschen oder per CSV importieren (`docs/katalog-beispiel.csv`).
 
-Mitgeliefert ist ein Standardkatalog mit 42 Ziffern für Psychologische Psychotherapeut:innen
+Mitgeliefert ist ein Standardkatalog mit 57 Einträgen für Psychologische Psychotherapeut:innen
 (`src/core/gop-catalog.ts`, als CSV in `docs/gop-katalog.csv`). Die GOP erlaubt die Abschnitte B und G der GOÄ
 (§ 1 Abs. 2 GOP). Enthalten sind Beratung, Berichte und Gutachten, Zuschläge A bis D, Schreibgebühren (95, 96),
 801 bis 817, Hypnose und übende Verfahren, Testverfahren (855 bis 857, Faktor 1,8), biographische Anamnese (860)
 sowie TP, AP und VT einzeln und in Gruppen. Die Punktzahlen sind gegen veröffentlichte Beträge geprüft (Tests in
 `src/core/core.test.ts`). Fehlende Ziffern werden in bestehenden Datenbanken einmalig ergänzt, eigene Texte bleiben erhalten.
 Die Texte sind gekürzt. Maßgeblich ist die amtliche Leistungslegende der GOÄ.
+
+Dazu kommen 16 Analogziffern (A801, A804, A807, A812, A817, A855, A860, A870, A85) nach der gemeinsamen
+Abrechnungsempfehlung von Bundesärztekammer, Bundespsychotherapeutenkammer, PKV-Verband und Beihilfe (gültig ab
+01.07.2024): u. a. Sprechstunde, Akutbehandlung und Kurzzeittherapie je 25 Min. analog Nr. 812. Dieselbe Ziffer
+darf mit verschiedenen Texten vorkommen. Die normale Nr. 812 (Notfallbehandlung) ist nicht mehr im Standardkatalog;
+war sie unverändert, wird sie beim Update entfernt.
 In den Positionen schlägt das Feld „Ziffer“ beim Tippen passende Einträge vor (Ziffer oder Text, Pfeiltasten + Enter)
 und übernimmt Text, Punkte und Standardfaktor.
 

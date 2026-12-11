@@ -9,6 +9,11 @@ import type { CatalogItem } from './types'
  * Faktor = Regelhöchstsatz (Schwellenwert): 2,3 persönliche Leistungen,
  * 1,8 Testverfahren (855–857) und Nr. 2/56, Zuschläge A–D nicht steigerbar (1,0).
  * Texte sind gekürzt; maßgeblich ist die amtliche Leistungslegende.
+ *
+ * Analogziffern (A…) nach der gemeinsamen Abrechnungsempfehlung von BÄK, BPtK, PKV-Verband und
+ * Beihilfeträgern, gültig ab 01.07.2024. Gebühr und Faktor wie die Bezugsziffer. Die normale
+ * Nr. 812 (Notfallbehandlung) ist nicht mehr im Standardkatalog: Psychotherapeut:innen rechnen
+ * Sprechstunde, Akutbehandlung und Kurzzeittherapie analog Nr. 812 ab.
  */
 type Entry = [code: string, text: string, points: number | null, factor: string | null, fixedCents?: number]
 
@@ -40,7 +45,6 @@ const entries: Entry[] = [
   ['806', 'Behandlung durch gezielte Exploration und eingehendes therapeutisches Gespräch (mind. 20 Min.)', 250, '2.3'],
   ['807', 'Erhebung einer biographischen Anamnese bei Kindern oder Jugendlichen unter Einschaltung der Bezugspersonen', 400, '2.3'],
   ['808', 'Einleitung oder Verlängerung der tiefenpsychologisch fundierten oder analytischen Psychotherapie (Antrag)', 400, '2.3'],
-  ['812', 'Notfallbehandlung bei akuter Dekompensation oder Suizidversuch', 500, '2.3'],
   ['817', 'Eingehende Beratung der Bezugsperson(en) psychisch gestörter Kinder oder Jugendlicher', 180, '2.3'],
   ['835', 'Einmalige, nicht berichtende Fremdanamnese über einen psychisch Kranken oder verhaltensgestörtes Kind', 64, '2.3'],
   ['845', 'Behandlung einer Einzelperson durch Hypnose', 150, '2.3'],
@@ -56,7 +60,24 @@ const entries: Entry[] = [
   ['863', 'Analytische Psychotherapie, Einzelbehandlung (mind. 50 Min.)', 690, '2.3'],
   ['864', 'Analytische Psychotherapie, Gruppenbehandlung (höchstens 8 Teilnehmer), je Teilnehmer (mind. 100 Min.)', 345, '2.3'],
   ['870', 'Verhaltenstherapie, Einzelbehandlung (mind. 50 Min., ggf. Unterteilung in zwei Einheiten von mind. 25 Min.)', 750, '2.3'],
-  ['871', 'Verhaltenstherapie, Gruppenbehandlung (höchstens 8 Teilnehmer), je Teilnehmer (mind. 50 Min.)', 150, '2.3']
+  ['871', 'Verhaltenstherapie, Gruppenbehandlung (höchstens 8 Teilnehmer), je Teilnehmer (mind. 50 Min.)', 150, '2.3'],
+  // Analogziffern (Abrechnungsempfehlung BÄK/BPtK/PKV/Beihilfe, ab 01.07.2024)
+  ['A812', 'Psychotherapeutische Sprechstunde, je vollendete 25 Min. (analog Nr. 812 GOÄ)', 500, '2.3'],
+  ['A812', 'Psychotherapeutische Akutbehandlung, je vollendete 25 Min. (analog Nr. 812 GOÄ)', 500, '2.3'],
+  ['A812', 'Psychotherapeutische Kurzzeittherapie, Einzelbehandlung, je vollendete 25 Min. (analog Nr. 812 GOÄ)', 500, '2.3'],
+  ['A812', 'Gruppenpsychotherapeutische Kurzzeittherapie (2–9 Teilnehmer), je vollendete 50 Min. und Teilnehmer (analog Nr. 812 GOÄ)', 500, '2.3'],
+  ['A801', 'Erhebung des aktuellen psychischen Befundes (analog Nr. 801 GOÄ)', 250, '2.3'],
+  ['A804', 'Psychotherapeutische Behandlung durch eingehendes therapeutisches Gespräch, einmal je Kalendertag (analog Nr. 804 GOÄ)', 150, '2.3'],
+  ['A804', 'Einbindung einer die Psychotherapie ergänzenden digitalen Gesundheitsanwendung (DiGA) (analog Nr. 804 GOÄ)', 150, '2.3'],
+  ['A807', 'Vertiefte Exploration bei Kindern oder Jugendlichen (analog Nr. 807 GOÄ)', 400, '2.3'],
+  ['A807', 'Vertiefte Exploration bei Erwachsenen (analog Nr. 807 GOÄ)', 400, '2.3'],
+  ['A817', 'Eingehende psychotherapeutische Beratung der Bezugsperson von Kindern oder Jugendlichen (analog Nr. 817 GOÄ)', 180, '2.3'],
+  ['A817', 'Eingehende psychotherapeutische Beratung der Bezugsperson von Erwachsenen (analog Nr. 817 GOÄ)', 180, '2.3'],
+  ['A855', 'Psychologische Testbatterie (mind. 3 Tests), Durchführung, Auswertung und Besprechung, je Testbatterie (analog Nr. 855 GOÄ)', 722, '1.8'],
+  ['A855', 'Validiertes, standardisiertes, strukturiertes klinisch-diagnostisches Interview, je Interview (analog Nr. 855 GOÄ)', 722, '1.8'],
+  ['A860', 'Biographische Anamnese mit schriftlicher Aufzeichnung zur Verfahrenswahl (analog Nr. 860 GOÄ)', 920, '2.3'],
+  ['A870', 'Systemische Therapie, Neuropsychologische Psychotherapie oder EMDR, Einzelbehandlung (mind. 50 Min.) (analog Nr. 870 GOÄ)', 750, '2.3'],
+  ['A85', 'Verfahrensspezifischer Bericht an den Gutachter, je angefangene Stunde Arbeitszeit (analog Nr. 85 GOÄ)', 500, '2.3']
 ]
 
 export const standardCatalog: Omit<CatalogItem, 'id'>[] = entries.map(([code, text, points, factor, fixed]) => ({
@@ -69,7 +90,10 @@ export const standardCatalog: Omit<CatalogItem, 'id'>[] = entries.map(([code, te
 }))
 
 /** Version des Standardkatalogs. Erhöhen, wenn neue Ziffern dazukommen, damit bestehende Datenbanken sie ergänzen. */
-export const STANDARD_CATALOG_VERSION = 1
+export const STANDARD_CATALOG_VERSION = 2
+
+/** Bis Version 1 im Standardkatalog, seit Version 2 durch Analogziffern ersetzt. */
+export const REMOVED_STANDARD = [{ code: '812', text: 'Notfallbehandlung bei akuter Dekompensation oder Suizidversuch' }]
 
 /** Katalog als CSV im Importformat (Ziffer;Ordnung;Text;Punkte;Faktor;Festpreis). */
 export function catalogToCsv(items: Omit<CatalogItem, 'id'>[]): string {

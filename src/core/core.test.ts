@@ -84,7 +84,7 @@ describe('Katalog', () => {
     expect(euro('804')).toBe(2011)
     expect(euro('806')).toBe(3352)
     expect(euro('807')).toBe(5362)
-    expect(euro('812')).toBe(6703)
+    expect(euro('A812')).toBe(6703) // analog Nr. 812: 67,03 €
     expect(euro('817')).toBe(2413)
     expect(euro('849')).toBe(3083)
     expect(euro('855')).toBe(7575) // Hallesche: 75,74 (rundet erst den 1,0-Betrag)
@@ -93,7 +93,7 @@ describe('Katalog', () => {
     expect(euro('861')).toBe(9250) // Hallesche: 92,51 (gleicher Rundungseffekt)
     expect(euro('870')).toBe(10055)
     expect(euro('95')).toBe(350)
-    expect(new Set(items.map((i) => i.code)).size).toBe(items.length)
+    expect(new Set(items.map((i) => `${i.code}|${i.text}`)).size).toBe(items.length)
   })
   it('Standardkatalog als CSV lässt sich wieder importieren', () => {
     expect(parseCatalogCsv(catalogToCsv(seedCatalog))).toEqual(seedCatalog)

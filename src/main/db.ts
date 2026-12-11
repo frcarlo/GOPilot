@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import type { CatalogItem, Customer, Invoice, InvoiceLine, Issuer, TaxSetting } from '../core/types'
 import { DEFAULT_TAX, normalizeTax, vatCents } from '../core/tax'
 import { seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
-import { standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
+import { REMOVED_STANDARD, standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
 import { formatInvoiceNumber, nextCounter } from '../core/numbering'
 import { lineCents } from '../core/calc'
 import { DEFAULT_PACKAGES, normalizePackages, type ServicePackage } from '../core/packages'
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS customer (
 );
 CREATE TABLE IF NOT EXISTS catalog_item (
   id INTEGER PRIMARY KEY, code TEXT NOT NULL, schedule TEXT NOT NULL DEFAULT 'GOP', text TEXT NOT NULL,
-  points INTEGER, default_factor TEXT, fixed_cents INTEGER, UNIQUE(schedule, code)
+  points INTEGER, default_factor TEXT, fixed_cents INTEGER, UNIQUE(schedule, code, text)
 );
 CREATE TABLE IF NOT EXISTS invoice (
   id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, date TEXT NOT NULL, due_days INTEGER NOT NULL DEFAULT 14,
@@ -149,17 +149,36 @@ export class Repo {
   private ensureStandardCatalog(): void {
     if (Number(this.setting('catalog_version', '0')) >= STANDARD_CATALOG_VERSION) return
     this.tx(() => {
-      const ins = this.db.prepare(
-        `INSERT INTO catalog_item(code,schedule,text,points,default_factor,fixed_cents) VALUES(?,?,?,?,?,?)
-         ON CONFLICT(schedule, code) DO NOTHING`
-      )
-      for (const c of standardCatalog) ins.run(c.code, c.schedule, c.text, c.points, c.defaultFactor, c.fixedCents)
+      // Ersetzte Standardeinträge entfernen, aber nur wenn unverändert (eigene Texte bleiben).
+      const del = this.db.prepare("DELETE FROM catalog_item WHERE schedule = 'GOP' AND code = ? AND text = ?")
+      for (const r of REMOVED_STANDARD) del.run(r.code, r.text)
+      this.insertCatalogIfMissing(standardCatalog)
       this.setSetting('catalog_version', String(STANDARD_CATALOG_VERSION))
     })
   }
 
+  private insertCatalogIfMissing(items: Omit<CatalogItem, 'id'>[]): void {
+    const ins = this.db.prepare(
+      `INSERT INTO catalog_item(code,schedule,text,points,default_factor,fixed_cents) VALUES(?,?,?,?,?,?)
+       ON CONFLICT(schedule, code, text) DO NOTHING`
+    )
+    for (const c of items) ins.run(c.code, c.schedule, c.text, c.points, c.defaultFactor, c.fixedCents)
+  }
+
   /** Ergänzt Spalten in bestehenden Datenbanken. */
   private migrate(): void {
+    // Katalog: dieselbe Ziffer darf mit verschiedenen Texten vorkommen (z. B. A812 Sprechstunde/Akut/KZT).
+    const cat = this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='catalog_item'").get() as Row | undefined
+    if (cat && /UNIQUE\(schedule, code\)/.test(cat.sql as string)) {
+      this.db.exec(`BEGIN;
+        CREATE TABLE catalog_item_new (
+          id INTEGER PRIMARY KEY, code TEXT NOT NULL, schedule TEXT NOT NULL DEFAULT 'GOP', text TEXT NOT NULL,
+          points INTEGER, default_factor TEXT, fixed_cents INTEGER, UNIQUE(schedule, code, text));
+        INSERT INTO catalog_item_new SELECT id, code, schedule, text, points, default_factor, fixed_cents FROM catalog_item;
+        DROP TABLE catalog_item;
+        ALTER TABLE catalog_item_new RENAME TO catalog_item;
+        COMMIT;`)
+    }
     const cols = new Set((this.db.prepare('PRAGMA table_info(invoice)').all() as Row[]).map((r) => r.name as string))
     const add = (name: string, type: string) => { if (!cols.has(name)) this.db.exec(`ALTER TABLE invoice ADD COLUMN ${name} ${type}`) }
     add('kind', "TEXT NOT NULL DEFAULT 'invoice'")
@@ -213,7 +232,7 @@ export class Repo {
        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(i.practice, i.name, i.role, i.street, i.city, i.place, i.phone, i.fax, i.email, i.taxNo, i.bsnr, i.lanr,
       i.bankName, i.accountHolder, i.iban, i.bic).lastInsertRowid)
-    for (const c of seedCatalog) this.upsertCatalogItem(c)
+    this.insertCatalogIfMissing(seedCatalog)
     const c = seedCustomer
     const customerId = this.createCustomer(c)
     this.setSetting('number_pattern', '{n}-{yyyy}')
@@ -516,12 +535,19 @@ export class Repo {
     return h
   }
 
-  upsertCatalogItem(c: Omit<CatalogItem, 'id'>): void {
-    this.db.prepare(
-      `INSERT INTO catalog_item(code,schedule,text,points,default_factor,fixed_cents) VALUES(?,?,?,?,?,?)
-       ON CONFLICT(schedule, code) DO UPDATE SET text=excluded.text, points=excluded.points,
-         default_factor=excluded.default_factor, fixed_cents=excluded.fixed_cents`
-    ).run(c.code, c.schedule, c.text, c.points, c.defaultFactor, c.fixedCents)
+  /**
+   * Speichert einen Katalogeintrag. Mit id: genau diesen Eintrag ändern. Ohne id (neu, CSV-Import):
+   * gleicher Text oder einziger Eintrag mit dieser Ziffer wird aktualisiert, sonst neu angelegt.
+   */
+  upsertCatalogItem(c: Omit<CatalogItem, 'id'> & { id?: number }): void {
+    const set = (id: number) => this.db.prepare('UPDATE catalog_item SET code=?, schedule=?, text=?, points=?, default_factor=?, fixed_cents=? WHERE id=?')
+      .run(c.code, c.schedule, c.text, c.points, c.defaultFactor, c.fixedCents, id)
+    if (c.id) { set(c.id); return }
+    const same = this.db.prepare('SELECT id, text FROM catalog_item WHERE schedule=? AND code=?').all(c.schedule, c.code) as Row[]
+    const hit = same.find((r) => r.text === c.text) ?? (same.length === 1 ? same[0] : undefined)
+    if (hit) { set(hit.id as number); return }
+    this.db.prepare('INSERT INTO catalog_item(code,schedule,text,points,default_factor,fixed_cents) VALUES(?,?,?,?,?,?)')
+      .run(c.code, c.schedule, c.text, c.points, c.defaultFactor, c.fixedCents)
   }
 
   deleteCatalogItem(id: number): void {

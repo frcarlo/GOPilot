@@ -12,7 +12,7 @@ describe('Datenbank', () => {
     expect(inv.lines).toHaveLength(16)
     expect(computeTotals(inv).totalCents).toBe(107256)
     const codes = repo.listCatalog().map((c) => c.code)
-    expect(codes).toHaveLength(42)
+    expect(codes).toHaveLength(57)
     expect(codes).toEqual(expect.arrayContaining(['801', '804', '806', '860', '870', '871', '95']))
     repo.close()
   })
@@ -280,6 +280,40 @@ describe('Umsatzsteuer', () => {
     repo.finalize(id)
     const sid = repo.cancel(id, '2026-12-11')
     expect(computeTotals(repo.getInvoice(sid)).totalCents).toBe(-127635)
+    repo.close()
+  })
+})
+
+describe('Analogziffern', () => {
+  it('Standardkatalog hat A812 viermal, keine 812 mehr; Bearbeiten per id', () => {
+    const repo = new Repo(':memory:')
+    const cat = repo.listCatalog()
+    expect(cat.filter((c) => c.code === 'A812').map((c) => c.text.split(',')[0])).toEqual(expect.arrayContaining(['Psychotherapeutische Sprechstunde', 'Psychotherapeutische Akutbehandlung', 'Psychotherapeutische Kurzzeittherapie', 'Gruppenpsychotherapeutische Kurzzeittherapie (2–9 Teilnehmer)']))
+    expect(cat.some((c) => c.code === '812')).toBe(false)
+    const kzt = cat.find((c) => c.code === 'A812' && c.text.includes('Kurzzeittherapie, Einzel'))!
+    repo.upsertCatalogItem({ ...kzt, text: 'KZT einzeln (analog Nr. 812 GOÄ)' })
+    expect(repo.listCatalog().filter((c) => c.code === 'A812')).toHaveLength(4)
+    repo.close()
+  })
+  it('alte Datenbank: Katalog wird umgebaut, unveränderte 812 ersetzt, eigene Einträge bleiben', async () => {
+    const { mkdtempSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { DatabaseSync } = await import('node:sqlite')
+    const file = join(mkdtempSync(join(tmpdir(), 'gop-')), 'alt.sqlite')
+    const old = new DatabaseSync(file)
+    old.exec(`CREATE TABLE catalog_item (id INTEGER PRIMARY KEY, code TEXT NOT NULL, schedule TEXT NOT NULL DEFAULT 'GOP', text TEXT NOT NULL,
+      points INTEGER, default_factor TEXT, fixed_cents INTEGER, UNIQUE(schedule, code));
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO settings VALUES('catalog_version','1');
+      INSERT INTO catalog_item(code,schedule,text,points,default_factor) VALUES('812','GOP','Notfallbehandlung bei akuter Dekompensation oder Suizidversuch',500,'2.3');
+      INSERT INTO catalog_item(code,schedule,text,points,default_factor) VALUES('999','FREI','Eigene Leistung',100,'1.0');`)
+    old.close()
+    const repo = new Repo(file)
+    const cat = repo.listCatalog()
+    expect(cat.some((c) => c.code === '812')).toBe(false)
+    expect(cat.some((c) => c.code === '999')).toBe(true)
+    expect(cat.filter((c) => c.code === 'A812')).toHaveLength(4)
     repo.close()
   })
 })

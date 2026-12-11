@@ -190,7 +190,7 @@ function registerIpc(): void {
   ipcMain.handle('packages:get', () => R().getPackages())
   ipcMain.handle('packages:set', (_e, list: ServicePackage[]) => R().setPackages(list))
   ipcMain.handle('catalog:list', () => R().listCatalog())
-  ipcMain.handle('catalog:upsert', (_e, item: Omit<CatalogItem, 'id'>) => R().upsertCatalogItem(item))
+  ipcMain.handle('catalog:upsert', (_e, item: Omit<CatalogItem, 'id'> & { id?: number }) => R().upsertCatalogItem(item))
   ipcMain.handle('catalog:delete', (_e, id: number) => R().deleteCatalogItem(id))
   ipcMain.handle('catalog:import', async () => {
     const res = await dialog.showOpenDialog(win!, { filters: [{ name: 'CSV', extensions: ['csv'] }], properties: ['openFile'] })
