@@ -12,8 +12,11 @@ extraResources:
 win:
   target: [nsis, portable]
 nsis:
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
+portable:
+  artifactName: ${productName}-Portable-${version}-${arch}.${ext}
 linux:
   target: [AppImage, deb]
   category: Office

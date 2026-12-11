@@ -19,7 +19,7 @@ Falls `npm run dev` mit „Electron uninstall“ abbricht, fehlt das Electron-Pr
 
 ## Windows-.exe bauen
 
-- **Portable .exe (ohne Installation), auch unter Linux baubar:** `npm run dist:win:portable` → `dist/GOPilot 0.1.0.exe`.
+- **Portable .exe (ohne Installation), auch unter Linux baubar:** `npm run dist:win:portable` → `dist/GOPilot-Portable-0.1.0-x64.exe`.
   Die Datei auf den Windows-Rechner kopieren und per Doppelklick starten.
 - **Installer (Setup.exe):** `npm run dist:win`, auf einem Windows-Rechner ausführen (unter Linux bräuchte der Installer Wine).
 - **Linux:** `npm run dist:linux` → AppImage und .deb in `dist/`.
@@ -93,3 +93,16 @@ Fertig: Gerüst, Datenmodell, Berechnung mit Tests, modernes Layout, Live-Vorsch
 GOP-Katalog mit Autocomplete und CSV-Import, neue Rechnung mit fortlaufender Nummer.
 
 Als Nächstes (M2): Stammdaten- und Kundenverwaltung in der Oberfläche, Rechnung abschließen (Status „fertig“, eingefrorener Snapshot), Storno.
+
+## Release erstellen
+
+Version hochzählen und Tag pushen, den Rest erledigt GitHub Actions:
+
+```bash
+npm version 0.2.0      # ändert package.json, legt Commit und Tag v0.2.0 an
+git push --follow-tags
+```
+
+Der Workflow baut dann Windows (Setup und portable .exe), Linux (AppImage, .deb) und macOS (.dmg)
+und hängt alles an das Release unter https://github.com/frcarlo/GOPilot/releases. Bei normalen Pushes
+laufen nur Typecheck und Tests.
