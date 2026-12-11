@@ -26,7 +26,7 @@
   "blocks": {
     "header": { "source": "issuer", "mode": "fixed" },
     "recipient": { "source": "customer", "mode": "editable" },
-    "diagnosis": { "mode": "editable", "visible": true, "label": "Diagnose (ICD-10)" },
+    "diagnosis": { "mode": "editable", "visible": true, "label": "ICD-10-Diagnosen" },
     "intro": { "mode": "textblock", "default": "intro" },
     "lines": { "mode": "editable" },
     "taxNote": { "mode": "fixed", "visible": true },

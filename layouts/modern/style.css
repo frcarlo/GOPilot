@@ -25,6 +25,8 @@ header { display: flex; justify-content: space-between; align-items: flex-start;
 .info .due span { color: var(--ink); }
 h1 { font-size: 17pt; margin: 8mm 0 1mm; font-weight: 700; }
 .sub { color: var(--muted); margin: 0 0 6mm; }
+.diagnosis { margin: 3mm 0 2mm; }
+.diagnosis span { font-weight: 600; }
 table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 thead th { text-align: left; font-weight: 600; color: var(--muted); font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1pt solid var(--ink); padding: 1.5mm 2mm; }
 td { padding: 1.2mm 2mm; vertical-align: top; }
