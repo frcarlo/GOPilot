@@ -23,6 +23,7 @@
     "tint": "#eef4f4"
   },
   "texts": {
+    "title": "Rechnung {{nummer}}",
     "salutation": "{{briefanrede}},",
     "intro": "für {{leistungen}} nach GOP berechne ich Ihnen:",
     "taxNote": "Umsatzsteuerfrei gemäß § 4 Nr. 14 UStG.",

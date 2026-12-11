@@ -380,6 +380,22 @@ describe('Schriftgröße Überschrift und Praxisname', () => {
   })
 })
 
+describe('Überschrift mit Rechnungsnummer', () => {
+  it('Standard „Rechnung {{nummer}}“, pro Rechnung als Text änderbar', async () => {
+    const { loadLayout } = await import('../core/layout')
+    const { renderInvoiceHtml } = await import('../core/render')
+    const layout = loadLayout(join(__dirname, '../../layouts/modern'))
+    const repo = new Repo(':memory:', undefined, { demo: true })
+    const id = repo.listInvoices()[0].id
+    let inv = repo.getInvoice(id)
+    expect(await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))).toContain('<h1>Rechnung 2-2026</h1>')
+    repo.updateDraft({ ...inv, design: { texts: { title: 'Honorarrechnung Nr. {{nummer}}' } } })
+    inv = repo.getInvoice(id)
+    expect(await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))).toContain('<h1>Honorarrechnung Nr. 2-2026</h1>')
+    repo.close()
+  })
+})
+
 describe('Rechnungsnummer von Hand', () => {
   it('ändert die Nummer im Entwurf, prüft Duplikate und zählt sinnvoll weiter', async () => {
     const { parseCounter } = await import('../core/numbering')

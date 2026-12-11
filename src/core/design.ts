@@ -3,6 +3,8 @@ export type FontChoice = 'modern' | 'classic' | 'neutral'
 export type HeaderAlign = 'left' | 'center' | 'right'
 
 export interface DesignTexts {
+  /** Überschrift, Standard „Rechnung {{nummer}}“ */
+  title: string
   salutation: string
   intro: string
   taxNote: string

@@ -6,6 +6,7 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT, normalizeHex } from '../../core/color'
 import { DEFAULT_DESIGN, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice, type HeaderAlign } from '../../core/design'
 
 export const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number }[] = [
+  { key: 'title', label: 'Überschrift mit Rechnungsnummer' },
   { key: 'salutation', label: 'Anrede' },
   { key: 'intro', label: 'Einleitungssatz', rows: 2 },
   { key: 'taxNote', label: 'Hinweis unter der Summe' },
