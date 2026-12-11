@@ -75,3 +75,21 @@ describe('Datenbank', () => {
     repo.close()
   })
 })
+
+describe('Rechnungstext', () => {
+  it('Einzahl/Mehrzahl „Leistung(en)“ und Diagnose im Text', async () => {
+    const { loadLayout } = await import('../core/layout')
+    const { renderInvoiceHtml } = await import('../core/render')
+    const { join } = await import('node:path')
+    const layout = loadLayout(join(process.cwd(), 'layouts', 'modern'))
+    const repo = new Repo(':memory:')
+    const inv = repo.getInvoice(repo.listInvoices()[0].id)
+    const many = await renderInvoiceHtml(inv, layout)
+    expect(many).toContain('für die folgenden Leistungen nach GOP')
+    expect(many).toContain('<p class="diagnosis"><span>ICD-10-Diagnosen:</span> F xy</p>')
+    const one = await renderInvoiceHtml({ ...inv, diagnosis: '', lines: inv.lines.slice(0, 1) }, layout)
+    expect(one).toContain('für die folgende Leistung nach GOP')
+    expect(one).not.toContain('class="diagnosis"')
+    repo.close()
+  })
+})

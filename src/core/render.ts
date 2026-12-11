@@ -50,7 +50,8 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout):
     nummer: invoice.number,
     betrag: formatEur(totals.totalCents),
     faellig: formatDate(totals.dueDate),
-    zahlungsziel: String(invoice.dueDays)
+    zahlungsziel: String(invoice.dueDays),
+    leistungen: totals.lineCount === 1 ? 'die folgende Leistung' : 'die folgenden Leistungen'
   }
   const texts = Object.fromEntries(
     Object.entries(layout.config.texts ?? {}).map(([k, v]) => [k, fillText(v, vars)])
