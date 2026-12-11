@@ -163,6 +163,9 @@ export function App() {
     await open(id, true)
     notify(true, 'Neue Rechnung angelegt')
   }
+  const createNew = async () => { setTab('invoice'); await newInvoice() }
+  const newRef = useRef(createNew)
+  newRef.current = createNew
   // Der Entwurf bleibt beim Tabwechsel erhalten, daher keine Rückfrage nötig.
   const switchTab = (t: Tab) => { setTab(t); setShowAll(false) }
 
@@ -172,6 +175,7 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void saveRef.current() }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); void newRef.current() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -200,6 +204,7 @@ export function App() {
     <div className="app">
       <aside>
         <div className="brand">GOP<span>ilot</span></div>
+        <button className="primary new-btn" onClick={() => void createNew()} disabled={!inv} title="Neue Rechnung (Strg+N)"><IconPlus />Neue Rechnung</button>
         <nav aria-label="Bereiche">
           {nav.map(([t, label, Icon]) => (
             <button key={t} className={`nav-item${tab === t ? ' on' : ''}`} aria-current={tab === t ? 'page' : undefined} onClick={() => switchTab(t)}>
@@ -210,8 +215,7 @@ export function App() {
         {tab === 'invoice' && (
           <>
             <div className="side-head">
-              <span>Rechnungen</span>
-              <button className="icon-btn" onClick={newInvoice} disabled={!inv} title="Neue Rechnung" aria-label="Neue Rechnung"><IconPlus /></button>
+              <span>Zuletzt</span>
             </div>
             <ul className="list">
               {recent.map((s) => (

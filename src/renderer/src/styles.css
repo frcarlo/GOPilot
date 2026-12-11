@@ -188,6 +188,9 @@ input[type=range] { padding: 0; min-height: 0; accent-color: var(--accent); }
 .color-row label { width: 130px; }
 .color-pick input[type=color] { padding: 2px; height: 34px; cursor: pointer; }
 
+/* Neue Rechnung */
+.new-btn { width: 100%; margin: 6px 0 10px; min-height: 38px; font-weight: 600; }
+
 /* Alle Rechnungen */
 .all-btn { margin: 6px 0 0; width: 100%; display: flex; justify-content: space-between; align-items: center; border: 1px dashed var(--line-strong); background: none; color: var(--accent); font-weight: 600; border-radius: 7px; padding: 7px 10px; }
 .all-btn:hover, .all-btn.on { background: var(--accent-soft); border-style: solid; border-color: transparent; }
