@@ -376,6 +376,7 @@ export function App() {
                 </fieldset>
               </div>
 
+              <InvoiceDesignPanel invoice={inv} editable={editable} accent={accent} onChange={(design) => update({ design })} />
               <fieldset className="lines-box">
                 <legend>Leistungen</legend>
                 {inv.lines.length === 0 ? (
@@ -410,7 +411,6 @@ export function App() {
                   </table>
                 )}
               </fieldset>
-              <InvoiceDesignPanel invoice={inv} editable={editable} accent={accent} onChange={(design) => update({ design })} />
             </div>
 
             <footer className="totalbar">
