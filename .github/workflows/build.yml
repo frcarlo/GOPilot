@@ -48,6 +48,14 @@ jobs:
         if: runner.os == 'macOS'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Mac-Signatur prüfen
+        if: runner.os == 'macOS'
+        run: |
+          for app in dist/mac*/GOPilot.app; do
+            echo "== $app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -E "Signature|Identifier"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: gopilot-${{ matrix.os }}

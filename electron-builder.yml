@@ -32,5 +32,9 @@ mac:
       arch: [arm64, x64]
   category: public.app-category.business
   icon: build/icon.icns
-  identity: null # unsigniert; zum Signieren Apple-Developer-Zertifikat eintragen
+  # Ad-hoc-Signatur ("-"): ohne Apple-Zertifikat, aber gültig signiert. Ohne Signatur meldet
+  # macOS auf Apple Silicon „GOPilot ist beschädigt“. Für echte Signatur + Notarisierung hier
+  # die Developer-ID eintragen und hardenedRuntime wieder einschalten.
+  identity: "-"
+  hardenedRuntime: false
 artifactName: ${productName}-${version}-${arch}.${ext}

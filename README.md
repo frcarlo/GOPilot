@@ -137,3 +137,20 @@ node scripts/make-icons.cjs
 ```
 
 Das erzeugt `build/icon.png`, `build/icons/*.png` (Linux), `build/icon.ico` (Windows), `build/icon.icns` (Mac) und `resources/icon.png` (Fenster-Icon).
+
+## GOPilot auf dem Mac öffnen
+
+Die Mac-App ist ad-hoc signiert, aber nicht von Apple notarisiert (dafür bräuchte es ein
+kostenpflichtiges Apple-Developer-Konto). Beim ersten Start blockiert macOS sie deshalb:
+
+1. `.dmg` öffnen und GOPilot in den Ordner **Programme** ziehen.
+2. GOPilot einmal per Doppelklick starten, die Meldung mit **Fertig** schließen.
+3. **Systemeinstellungen › Datenschutz & Sicherheit**, unten bei „GOPilot wurde blockiert“
+   auf **Trotzdem öffnen** klicken und bestätigen. Danach startet die App normal.
+
+Meldet macOS „GOPilot ist beschädigt und kann nicht geöffnet werden“, im Terminal die
+Download-Markierung entfernen und GOPilot neu starten:
+
+```bash
+xattr -cr /Applications/GOPilot.app
+```
