@@ -19,6 +19,8 @@ type Tab = 'invoice' | 'catalog' | 'settings' | 'design' | 'security'
 const safeCents = (l: InvoiceLine): number | null => {
   try { return lineCents(l) } catch { return null }
 }
+/** Heutiges Datum in lokaler Zeit (nicht UTC), JJJJ-MM-TT. */
+const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 const STATUS: Record<string, string> = { draft: 'Entwurf', final: 'Offen', paid: 'Bezahlt', cancelled: 'Storniert' }
 const statusLabel = (status: string, kind?: string) => (kind === 'storno' ? 'Storno' : STATUS[status] ?? status)
@@ -104,7 +106,8 @@ export function App() {
     if (!inv) return
     const lastDate = inv.lines.at(-1)?.serviceDate
     const template = inv.lines.filter((l) => l.serviceDate === lastDate)
-    const date = new Date().toISOString().slice(0, 10)
+    const date = localToday()
+    if (inv.lines.some((l) => l.serviceDate === date)) return
     update({ lines: [...inv.lines, ...(template.length ? template : [blankLine(date)]).map((l) => ({ ...l, serviceDate: date }))] })
   }
 
@@ -205,6 +208,7 @@ export function App() {
 
   let total = '–'
   try { if (inv && inv.lines.length) total = formatEur(computeTotals(inv).totalCents) } catch { /* unvollständige Position */ }
+  const sessionToday = Boolean(inv?.lines.some((l) => l.serviceDate === localToday()))
   const sessions = inv ? new Set(inv.lines.map((l) => l.serviceDate)).size : 0
 
   const nav: [Tab, string, () => React.JSX.Element][] = [
@@ -396,7 +400,8 @@ export function App() {
               <div className="adds">
                 {editable && <>
                   <button onClick={addLine}><IconPlus />Position</button>
-                  <button onClick={addSession} title="Kopiert die Positionen des letzten Tages auf heute"><IconPlus />Sitzung</button>
+                  <button onClick={addSession} disabled={sessionToday}
+                    title={sessionToday ? 'Für heute ist schon eine Sitzung eingetragen' : 'Kopiert die Positionen des letzten Tages auf heute'}><IconPlus />Sitzung</button>
                 </>}
               </div>
               <div className="sum">
