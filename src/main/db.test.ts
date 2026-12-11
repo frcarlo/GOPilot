@@ -353,3 +353,27 @@ describe('Gestaltung pro Rechnung', () => {
     repo.close()
   })
 })
+
+describe('Rechnungsnummer von Hand', () => {
+  it('ändert die Nummer im Entwurf, prüft Duplikate und zählt sinnvoll weiter', async () => {
+    const { parseCounter } = await import('../core/numbering')
+    expect(parseCounter('{n}-{yyyy}', '7-2026', '2026-12-11')).toBe(7)
+    expect(parseCounter('RE-{yy}{mm}-{n:2}', 'RE-2612-05', '2026-12-11')).toBe(5)
+    expect(parseCounter('{n}-{yyyy}', 'Sonder-1', '2026-12-11')).toBeNull()
+    const repo = new Repo(':memory:')
+    const a = repo.getInvoice(repo.listInvoices()[0].id) // 2-2026
+    const b = repo.createInvoice({ date: '2026-12-10', issuerId: a.issuer.id, customerId: a.customer.id, diagnosis: '', lines: a.lines }) // 3-2026
+    expect(() => repo.updateDraft({ ...repo.getInvoice(b), number: '2-2026' })).toThrow(/schon vergeben/)
+    expect(() => repo.updateDraft({ ...repo.getInvoice(b), number: 'a/b' })).toThrow(/Zeichen/)
+    repo.updateDraft({ ...repo.getInvoice(b), number: '10-2026' })
+    expect(repo.getInvoice(b).number).toBe('10-2026')
+    const c = repo.createInvoice({ date: '2026-12-11', issuerId: a.issuer.id, customerId: a.customer.id, diagnosis: '', lines: a.lines })
+    expect(repo.getInvoice(c).number).toBe('11-2026')
+    repo.updateDraft({ ...repo.getInvoice(c), number: 'Gutachten-A' }) // passt nicht zum Format: Zähler bleibt
+    const d = repo.createInvoice({ date: '2026-12-11', issuerId: a.issuer.id, customerId: a.customer.id, diagnosis: '', lines: a.lines })
+    expect(repo.getInvoice(d).number).toBe('12-2026')
+    repo.finalize(d)
+    expect(() => repo.updateDraft({ ...repo.getInvoice(d), number: '99-2026' })).toThrow(/Fertige/)
+    repo.close()
+  })
+})

@@ -7,6 +7,7 @@ import { formatEur } from '../../core/money'
 import { formatDate } from '../../core/dates'
 import { GopInput } from './GopInput'
 import { AddMenu } from './AddMenu'
+import { validateInvoiceNumber } from '../../core/numbering'
 import { TaxPicker } from './TaxPicker'
 import { InvoiceDesignPanel } from './InvoiceDesignPanel'
 import { packageLines, type ServicePackage } from '../../core/packages'
@@ -223,6 +224,7 @@ export function App() {
   let total = '–'
   try { if (inv && inv.lines.length) total = formatEur(computeTotals(inv).totalCents) } catch { /* unvollständige Position */ }
   const lastSessionDate = inv?.lines.at(-1)?.serviceDate
+  const numberErr = inv && editable ? (validateInvoiceNumber(inv.number) ?? (list.some((r) => r.id !== inv.id && r.number === inv.number.trim()) ? `Die Nummer ${inv.number.trim()} ist schon vergeben.` : null)) : null
   const sessionToday = Boolean(inv?.lines.some((l) => l.serviceDate === localToday()))
   const sessions = inv ? new Set(inv.lines.map((l) => l.serviceDate)).size : 0
 
@@ -308,7 +310,7 @@ export function App() {
               <div className="actions">
                 {editable ? (
                   <>
-                    <button onClick={save} disabled={!dirty} title="Speichern (Strg+S)">Speichern</button>
+                    <button onClick={save} disabled={!dirty || !!numberErr} title="Speichern (Strg+S)">Speichern</button>
                     <button onClick={pdf} disabled={inv.lines.length === 0} title="Vorschau-PDF speichern (Entwurf)"><IconPdf />PDF</button>
                     <button className="danger-ghost" onClick={deleteDraft} title="Entwurf endgültig löschen"><IconTrash />Löschen</button>
                     <button className="primary" onClick={finalize} disabled={inv.lines.length === 0}><IconCheck />Abschließen</button>
@@ -361,6 +363,8 @@ export function App() {
                 <fieldset>
                   <legend>Rechnung</legend>
                   <div className="fgrid inv">
+                    <label>Rechnungsnummer<input value={inv.number} disabled={!editable} className={numberErr ? 'bad' : ''} title={numberErr ?? 'Frei änderbar, solange die Rechnung ein Entwurf ist'}
+                      onChange={(e) => update({ number: e.target.value })} />{numberErr && <small className="warn">{numberErr}</small>}</label>
                     <label>Rechnungsdatum<input type="date" value={inv.date} disabled={!editable} onChange={(e) => update({ date: e.target.value })} /></label>
                     <label>Zahlungsziel<span className="suffix"><input type="number" min={0} value={inv.dueDays} disabled={!editable} onChange={(e) => update({ dueDays: Number(e.target.value) })} /><span>Tage</span></span></label>
                     <TaxPicker value={inv.tax} disabled={!editable} onChange={(tax) => update({ tax })} />

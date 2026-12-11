@@ -16,3 +16,29 @@ export function nextCounter(lastCounter: number, lastYear: number, isoDate: stri
   const yearly = /\{yy(yy)?\}/.test(pattern)
   return yearly && year !== lastYear ? 1 : lastCounter + 1
 }
+
+/** Liest den Zähler aus einer Nummer, wenn sie zum Muster passt (sonst null). */
+export function parseCounter(pattern: string, number: string, isoDate: string): number | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  let re = ''
+  let rest = pattern
+  while (rest) {
+    const m = /\{(n(?::\d+)?|yyyy|yy|mm)\}/.exec(rest)
+    if (!m) { re += esc(rest); break }
+    re += esc(rest.slice(0, m.index))
+    const t = m[1]
+    re += t.startsWith('n') ? '(\\d+)' : t === 'yyyy' ? esc(isoDate.slice(0, 4)) : t === 'yy' ? esc(isoDate.slice(2, 4)) : esc(isoDate.slice(5, 7))
+    rest = rest.slice(m.index + m[0].length)
+  }
+  const hit = new RegExp(`^${re}$`).exec(number.trim())
+  return hit ? Number(hit[1]) : null
+}
+
+/** Prüft eine von Hand vergebene Rechnungsnummer (Format, nicht ob schon vergeben). */
+export function validateInvoiceNumber(n: string): string | null {
+  const v = n.trim()
+  if (!v) return 'Die Rechnungsnummer darf nicht leer sein.'
+  if (v.length > 40) return 'Die Rechnungsnummer ist zu lang (höchstens 40 Zeichen).'
+  if (/[\\/:*?"<>|]/.test(v)) return 'Bitte keine Zeichen wie / \\ : * ? " < > | verwenden (Dateinamen im Archiv).'
+  return null
+}

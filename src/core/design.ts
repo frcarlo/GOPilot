@@ -21,6 +21,8 @@ export interface Design {
   columns: { code: boolean; points: boolean; factor: boolean }
   footer: { practice: boolean; contact: boolean; bank: boolean; tax: boolean; pageNumbers: boolean }
   girocode: boolean
+  /** Anschrift im Fenster verschieben (mm), positiv = nach rechts bzw. unten */
+  addressOffset: { x: number; y: number }
   texts: Partial<DesignTexts>
 }
 
@@ -42,6 +44,7 @@ export const DEFAULT_DESIGN: Design = {
   columns: { code: true, points: false, factor: true },
   footer: { practice: true, contact: true, bank: true, tax: true, pageNumbers: true },
   girocode: true,
+  addressOffset: { x: 0, y: 0 },
   texts: {}
 }
 
@@ -61,6 +64,8 @@ export const TEXT_PLACEHOLDERS: { key: string; hint: string }[] = [
 
 export const MAX_LOGO_BYTES = 600_000
 
+const clampMm = (v: unknown) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(15, Math.max(-15, n)) : 0 }
+
 /** Liest gespeicherte Werte und ergänzt fehlende mit Standardwerten (auch nach Updates). */
 export function mergeDesign(raw: unknown): Design {
   const d = (raw && typeof raw === 'object' ? raw : {}) as Partial<Design>
@@ -77,6 +82,7 @@ export function mergeDesign(raw: unknown): Design {
     columns: { ...DEFAULT_DESIGN.columns, ...(d.columns ?? {}) },
     footer: { ...DEFAULT_DESIGN.footer, ...(d.footer ?? {}) },
     girocode: d.girocode ?? DEFAULT_DESIGN.girocode,
+    addressOffset: { x: clampMm(d.addressOffset?.x), y: clampMm(d.addressOffset?.y) },
     texts
   }
 }

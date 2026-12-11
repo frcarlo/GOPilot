@@ -3,7 +3,7 @@ import type { CatalogItem, Customer, Invoice, InvoiceLine, Issuer, TaxSetting } 
 import { DEFAULT_TAX, normalizeTax, vatCents } from '../core/tax'
 import { seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
 import { REMOVED_STANDARD, standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
-import { formatInvoiceNumber, nextCounter } from '../core/numbering'
+import { formatInvoiceNumber, nextCounter, parseCounter, validateInvoiceNumber } from '../core/numbering'
 import { lineCents } from '../core/calc'
 import { DEFAULT_PACKAGES, normalizePackages, type ServicePackage } from '../core/packages'
 import { decField, encField, isEncrypted } from './crypto'
@@ -271,11 +271,31 @@ export class Repo {
   }
 
   /** Speichert Kopf und Positionen eines Entwurfs. Fertige Rechnungen sind gesperrt. */
-  updateDraft(inv: Pick<Invoice, 'id' | 'date' | 'dueDays' | 'diagnosis' | 'layoutId' | 'lines' | 'tax' | 'design'> & { customer?: Customer }): void {
-    const cur = this.db.prepare('SELECT status FROM invoice WHERE id = ?').get(inv.id) as Row | undefined
+  updateDraft(inv: Pick<Invoice, 'id' | 'date' | 'dueDays' | 'diagnosis' | 'layoutId' | 'lines' | 'tax' | 'design'> & { customer?: Customer; number?: string }): void {
+    const cur = this.db.prepare('SELECT status, number FROM invoice WHERE id = ?').get(inv.id) as Row | undefined
     if (!cur) throw new Error(`Rechnung ${inv.id} nicht gefunden`)
     if (cur.status !== 'draft') throw new Error('Fertige Rechnungen können nicht mehr geändert werden')
+    const number = inv.number?.trim()
+    if (number !== undefined && number !== cur.number) {
+      const err = validateInvoiceNumber(number)
+      if (err) throw new Error(err)
+      if (this.db.prepare('SELECT 1 FROM invoice WHERE number = ? AND id <> ?').get(number, inv.id)) throw new Error(`Die Rechnungsnummer ${number} ist schon vergeben.`)
+    }
     this.tx(() => {
+      if (number !== undefined && number !== cur.number) {
+        this.db.prepare('UPDATE invoice SET number=? WHERE id=?').run(number, inv.id)
+        // Passt die Nummer zum Format und liegt sie über dem Zähler, zählt die automatische Vergabe ab dort weiter.
+        const pattern = this.setting('number_pattern', '{n}-{yyyy}')
+        const n = parseCounter(pattern, number, inv.date)
+        const year = Number(inv.date.slice(0, 4))
+        const lastYear = Number(this.setting('number_year', '0'))
+        const counter = Number(this.setting('number_counter', '0'))
+        const yearly = /\{yy(yy)?\}/.test(pattern)
+        if (n != null && (yearly ? year > lastYear || (year === lastYear && n > counter) : n > counter)) {
+          this.setSetting('number_counter', String(n))
+          this.setSetting('number_year', String(year))
+        }
+      }
       this.db.prepare('UPDATE invoice SET date=?, due_days=?, diagnosis=?, layout_id=? WHERE id=?')
         .run(inv.date, inv.dueDays, this.e(inv.diagnosis), inv.layoutId, inv.id)
       this.replaceLines(inv.id, inv.lines)

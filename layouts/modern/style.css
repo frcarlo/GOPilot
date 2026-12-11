@@ -1,7 +1,9 @@
 @page {
   size: A4;
-  margin: 18mm 20mm 30mm 25mm;
+  /* links 20 mm (DIN-5008-Anschriftfeld); der übrige Inhalt bekommt 5 mm Einzug, wirkt also wie 25 mm */
+  margin: 18mm 20mm 30mm 20mm;
 }
+@media print { .sheet { padding-left: 5mm; } }
 * { box-sizing: border-box; }
 html { font-family: var(--font, 'Source Sans 3'), 'Segoe UI', Arial, sans-serif; font-size: var(--base-size, 10pt); color: var(--ink); line-height: 1.4; }
 body { margin: 0; }
@@ -24,9 +26,10 @@ header.align-center .hdr-r { text-align: center; }
 .brand b { font-size: 1.3rem; display: block; }
 .brand span, .muted { color: var(--muted); }
 .hdr-r { text-align: right; color: var(--muted); font-size: 0.9rem; }
-.top { display: flex; justify-content: space-between; margin-top: 9mm; height: 45mm; }
-.addr { width: 85mm; }
-.sender { font-size: 0.7rem; color: var(--muted); border-bottom: .5pt solid var(--line); padding-bottom: 1mm; margin-bottom: 4mm; }
+/* Anschrift für DIN-lang-Fensterumschlag: 20 mm vom linken Rand, feinjustierbar über --addr-x/--addr-y. */
+.top { display: flex; justify-content: space-between; margin-top: 5mm; height: 45mm; }
+.addr { width: 85mm; margin-left: -5mm; transform: translate(var(--addr-x, 0mm), var(--addr-y, 0mm)); }
+.sender { font-size: 0.8rem; color: var(--muted); border-bottom: .5pt solid var(--line); padding-bottom: 1mm; margin-bottom: 4mm; }
 .info { width: 62mm; background: var(--tint); border-radius: 2mm; padding: 4mm 5mm; font-size: 0.9rem; align-self: flex-start; }
 .info div { display: flex; justify-content: space-between; padding: .6mm 0; }
 .info span { color: var(--muted); }

@@ -79,7 +79,7 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
   const template = hb.compile(layout.template, { strict: false })
   const family = FONTS[design.font].family
   const pal = opts.accent ? accentPalette(opts.accent).pdf : null
-  const vars2 = `--font:'${family}';--base-size:${design.fontSize}pt;` + (pal ? `--accent:${pal.accent};--tint:${pal.tint};` : '')
+  const vars2 = `--font:'${family}';--base-size:${design.fontSize}pt;--addr-x:${design.addressOffset.x}mm;--addr-y:${design.addressOffset.y}mm;` + (pal ? `--accent:${pal.accent};--tint:${pal.tint};` : '')
   return template({
     css: `${layout.fontFaces?.[family] ?? ''}${layout.css}\n:root{${vars2}}`,
     pageCss: pageFooterCss(issuer, design.footer, family),

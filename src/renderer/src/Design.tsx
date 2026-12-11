@@ -146,6 +146,18 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
         </fieldset>
 
         <fieldset>
+          <legend>Anschrift im Fensterumschlag</legend>
+          <small className="muted">Für DIN-lang-Umschläge mit Fenster links. Sitzt die Anschrift nicht mittig im Fenster, hier in Millimetern verschieben.</small>
+          <label>Nach rechts / links: {design.addressOffset.x > 0 ? '+' : ''}{design.addressOffset.x} mm
+            <input type="range" min={-15} max={15} value={design.addressOffset.x} onChange={(e) => patch({ addressOffset: { ...design.addressOffset, x: Number(e.target.value) } }, 200)} />
+          </label>
+          <label>Nach unten / oben: {design.addressOffset.y > 0 ? '+' : ''}{design.addressOffset.y} mm
+            <input type="range" min={-15} max={15} value={design.addressOffset.y} onChange={(e) => patch({ addressOffset: { ...design.addressOffset, y: Number(e.target.value) } }, 200)} />
+          </label>
+          {(design.addressOffset.x !== 0 || design.addressOffset.y !== 0) && <div><button className="link" onClick={() => patch({ addressOffset: { x: 0, y: 0 } })}>Auf Standard (DIN 5008) zurücksetzen</button></div>}
+        </fieldset>
+
+        <fieldset>
           <legend>Tabelle</legend>
           <p className="muted">Datum, Leistung und Betrag stehen immer auf der Rechnung.</p>
           <div className="checks">
