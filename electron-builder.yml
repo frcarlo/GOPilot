@@ -5,12 +5,14 @@ directories:
   buildResources: build
 files:
   - out/**
+  - resources/**
   - package.json
 extraResources:
   - from: layouts
     to: layouts
 win:
   target: [nsis, portable]
+  icon: build/icon.ico
 nsis:
   artifactName: ${productName}-Setup-${version}-${arch}.${ext}
   oneClick: false
@@ -19,6 +21,8 @@ portable:
   artifactName: ${productName}-Portable-${version}-${arch}.${ext}
 linux:
   target: [AppImage, deb]
+  icon: build/icons
+  executableName: gopilot
   category: Office
   maintainer: GOPilot <gopilot@localhost>
   synopsis: Rechnungen aus konfigurierbaren Layouts
@@ -27,5 +31,6 @@ mac:
     - target: dmg
       arch: [arm64, x64]
   category: public.app-category.business
+  icon: build/icon.icns
   identity: null # unsigniert; zum Signieren Apple-Developer-Zertifikat eintragen
 artifactName: ${productName}-${version}-${arch}.${ext}

@@ -10,3 +10,16 @@ export const IconPdf = () => <svg {...P} width={16} height={16}><path d="M12 4v1
 export const IconTrash = () => <svg {...P} width={15} height={15}><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" /></svg>
 export const IconCheck = () => <svg {...P} width={16} height={16}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
 export const IconArchive = () => <svg {...P} width={16} height={16}><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v11h14V8M10 12h4" /></svg>
+
+/** App-Logo (wie build/icon.svg), für die Seitenleiste. */
+export const LogoMark = ({ size = 26 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden>
+    <defs><linearGradient id="lm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3a8288" /><stop offset="1" stopColor="#245a5e" /></linearGradient></defs>
+    <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#lm)" />
+    <path d="M150 96h160l72 72v248a24 24 0 0 1-24 24H150a24 24 0 0 1-24-24V120a24 24 0 0 1 24-24z" fill="#fff" />
+    <path d="M310 96v56a16 16 0 0 0 16 16h56z" fill="#cfe3e4" />
+    <rect x="168" y="200" width="120" height="20" rx="10" fill="#9fc3c5" />
+    <rect x="168" y="244" width="176" height="20" rx="10" fill="#9fc3c5" />
+    <path d="M190 344l42 42 86-92" fill="none" stroke="#2f6f73" strokeWidth="34" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)

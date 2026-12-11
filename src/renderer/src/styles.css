@@ -32,6 +32,7 @@ h1 { font-size: 20px; } h2 { font-size: 18px; }
 aside { width: 232px; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; }
 .brand { font-weight: 700; font-size: 19px; padding: 2px 8px 12px; letter-spacing: -.02em; }
 .brand span { color: var(--accent); }
+.brand svg { vertical-align: -6px; margin-right: 8px; }
 nav { display: flex; flex-direction: column; gap: 2px; }
 .nav-item { display: flex; justify-content: flex-start; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); text-align: left; font-weight: 500; }
 .nav-item:hover { background: var(--hover); color: var(--ink); }

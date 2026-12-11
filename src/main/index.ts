@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import type { ServicePackage } from '../core/packages'
+import appIcon from '../../resources/icon.png?asset'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Repo } from './db'
@@ -114,6 +115,7 @@ function createWindow(): void {
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#141c1d' : '#ffffff',
     height: 900,
     title: 'GOPilot',
+    icon: appIcon,
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: true, contextIsolation: true }
   })
   win.webContents.setWindowOpenHandler(({ url }) => {

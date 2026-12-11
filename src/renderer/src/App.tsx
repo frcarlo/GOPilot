@@ -14,7 +14,7 @@ import { InvoiceTable } from './InvoiceTable'
 import { Design } from './Design'
 import { Security } from './Security'
 import { useAccent, useTheme, type ThemeMode } from './theme'
-import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash, IconArchive } from './Icons'
+import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash, IconArchive, LogoMark } from './Icons'
 
 type Tab = 'invoice' | 'catalog' | 'settings' | 'design' | 'security'
 
@@ -244,7 +244,7 @@ export function App() {
   return (
     <div className="app">
       <aside>
-        <div className="brand">GOP<span>ilot</span></div>
+        <div className="brand"><LogoMark />GOP<span>ilot</span></div>
         <button className="primary new-btn" onClick={() => void createNew()} title="Neue Rechnung (Strg+N)"><IconPlus />Neue Rechnung</button>
         <nav aria-label="Bereiche">
           {nav.map(([t, label, Icon]) => (

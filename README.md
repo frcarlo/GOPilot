@@ -127,3 +127,13 @@ git push --follow-tags
 Der Workflow baut dann Windows (Setup und portable .exe), Linux (AppImage, .deb) und macOS (.dmg)
 und hängt alles an das Release unter https://github.com/frcarlo/GOPilot/releases. Bei normalen Pushes
 laufen nur Typecheck und Tests.
+
+## App-Icon
+
+Quelle ist `build/icon.svg`. Nach einer Änderung alle Größen neu erzeugen (braucht Playwright):
+
+```bash
+node scripts/make-icons.cjs
+```
+
+Das erzeugt `build/icon.png`, `build/icons/*.png` (Linux), `build/icon.ico` (Windows), `build/icon.icns` (Mac) und `resources/icon.png` (Fenster-Icon).
