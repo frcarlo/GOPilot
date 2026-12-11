@@ -191,3 +191,39 @@ describe('Titel', () => {
     repo.close()
   })
 })
+
+describe('Löschen und Archivieren', () => {
+  it('löscht nur Entwürfe und gibt die letzte Nummer wieder frei', () => {
+    const repo = new Repo(':memory:')
+    const seed = repo.getInvoice(repo.listInvoices()[0].id)
+    const mk = () => {
+      const cid = repo.createCustomer({ salutation: 'Frau', firstName: '', lastName: 'X', street: '', city: '', diagnosis: '' })
+      return repo.createInvoice({ date: '2026-12-10', issuerId: seed.issuer.id, customerId: cid, diagnosis: '', lines: seed.lines })
+    }
+    const a = mk() // 3-2026
+    const b = mk() // 4-2026
+    const custB = repo.getInvoice(b).customer.id
+    expect(repo.deleteDraft(b)).toEqual({ number: '4-2026', numberFreed: true })
+    expect(() => repo.getInvoice(b)).toThrow()
+    expect(repo.db.prepare('SELECT 1 FROM customer WHERE id = ?').get(custB)).toBeUndefined()
+    expect(repo.getInvoice(mk()).number).toBe('4-2026')
+    // Entwurf mitten drin: Nummer bleibt verbraucht
+    expect(repo.deleteDraft(a)).toEqual({ number: '3-2026', numberFreed: false })
+    expect(repo.getInvoice(mk()).number).toBe('5-2026')
+    // Abgeschlossene Rechnung lässt sich nicht löschen
+    repo.finalize(seed.id)
+    expect(() => repo.deleteDraft(seed.id)).toThrow(/Nur Entwürfe/)
+    repo.close()
+  })
+  it('archiviert abgeschlossene Rechnungen und holt sie zurück', () => {
+    const repo = new Repo(':memory:')
+    const id = repo.listInvoices()[0].id
+    expect(() => repo.setArchived(id, true)).toThrow(/Entwürfe/)
+    repo.finalize(id)
+    expect(repo.setArchived(id, true).archived).toBe(true)
+    expect(repo.listInvoices()[0].archived).toBe(true)
+    expect(repo.getInvoice(id).archived).toBe(true)
+    expect(repo.setArchived(id, false).archived).toBe(false)
+    repo.close()
+  })
+})

@@ -69,6 +69,7 @@ export interface InvoiceSummary {
   date: string
   status: string
   kind: string
+  archived: boolean
   customerName: string
   totalCents: number
 }
@@ -163,6 +164,7 @@ export class Repo {
     add('finalized_at', 'TEXT')
     add('paid_at', 'TEXT')
     add('pdf_path', 'TEXT')
+    add('archived', 'INTEGER NOT NULL DEFAULT 0')
     const ccols = new Set((this.db.prepare('PRAGMA table_info(customer)').all() as Row[]).map((r) => r.name as string))
     if (!ccols.has('title')) this.db.exec("ALTER TABLE customer ADD COLUMN title TEXT NOT NULL DEFAULT ''")
   }
@@ -343,6 +345,38 @@ export class Repo {
     })
   }
 
+  /**
+   * Löscht einen Entwurf endgültig. Abgeschlossene Rechnungen sind aufbewahrungspflichtig und bleiben erhalten.
+   * War es die zuletzt vergebene Nummer, wird sie wieder frei, damit keine Lücke entsteht.
+   * Liefert die Nummer und ob sie wieder frei ist.
+   */
+  deleteDraft(id: number): { number: string; numberFreed: boolean } {
+    const r = this.db.prepare('SELECT number, date, status, customer_id FROM invoice WHERE id = ?').get(id) as Row | undefined
+    if (!r) throw new Error(`Rechnung ${id} nicht gefunden`)
+    if (r.status !== 'draft') throw new Error('Nur Entwürfe können gelöscht werden. Abgeschlossene Rechnungen bitte stornieren oder archivieren.')
+    return this.tx(() => {
+      this.db.prepare('DELETE FROM invoice_line WHERE invoice_id = ?').run(id)
+      this.db.prepare('DELETE FROM invoice WHERE id = ?').run(id)
+      const used = this.db.prepare('SELECT 1 FROM invoice WHERE customer_id = ?').get(r.customer_id as number)
+      if (!used) this.db.prepare('DELETE FROM customer WHERE id = ?').run(r.customer_id as number)
+      const pattern = this.setting('number_pattern', '{n}-{yyyy}')
+      const counter = Number(this.setting('number_counter', '0'))
+      const year = this.setting('number_year', '0')
+      const date = r.date as string
+      const last = counter > 0 && date.slice(0, 4) === year && formatInvoiceNumber(pattern, counter, date) === r.number
+      if (last) this.setSetting('number_counter', String(counter - 1))
+      return { number: r.number as string, numberFreed: last }
+    })
+  }
+
+  /** Blendet eine abgeschlossene Rechnung aus der Übersicht aus (oder holt sie zurück). Gelöscht wird nichts. */
+  setArchived(id: number, archived: boolean): Invoice {
+    const inv = this.getInvoice(id)
+    if (inv.status === 'draft') throw new Error('Entwürfe können nicht archiviert werden, nur gelöscht.')
+    this.db.prepare('UPDATE invoice SET archived=? WHERE id=?').run(archived ? 1 : 0, id)
+    return this.getInvoice(id)
+  }
+
   /** Neue Entwurfsrechnung mit Empfänger und Positionen einer bestehenden Rechnung. */
   copy(id: number, today: string): number {
     const src = this.getInvoice(id)
@@ -362,11 +396,11 @@ export class Repo {
       totals.set(l.invoice_id as number, (totals.get(l.invoice_id as number) ?? 0) + cents)
     }
     return (this.db.prepare(
-      `SELECT i.id, i.number, i.date, i.status, i.kind, c.title, c.first_name, c.last_name
+      `SELECT i.id, i.number, i.date, i.status, i.kind, i.archived, c.title, c.first_name, c.last_name
        FROM invoice i JOIN customer c ON c.id = i.customer_id ORDER BY i.date DESC, i.id DESC`
     ).all() as Row[]).map((r) => ({
       id: r.id as number, number: r.number as string, date: r.date as string, status: r.status as string,
-      kind: r.kind as string, customerName: [this.d(r.title), this.d(r.first_name), this.d(r.last_name)].filter(Boolean).join(' '), totalCents: totals.get(r.id as number) ?? 0
+      kind: r.kind as string, archived: Boolean(r.archived), customerName: [this.d(r.title), this.d(r.first_name), this.d(r.last_name)].filter(Boolean).join(' '), totalCents: totals.get(r.id as number) ?? 0
     }))
   }
 
@@ -376,7 +410,8 @@ export class Repo {
     const live = {
       status: r.status as Invoice['status'], kind: (r.kind as Invoice['kind']) ?? 'invoice',
       refNumber: (r.ref_number as string) ?? undefined, finalizedAt: (r.finalized_at as string) ?? undefined,
-      paidAt: (r.paid_at as string) ?? undefined, pdfPath: (r.pdf_path as string) ?? undefined
+      paidAt: (r.paid_at as string) ?? undefined, pdfPath: (r.pdf_path as string) ?? undefined,
+      archived: Boolean(r.archived)
     }
     if (r.snapshot) return { ...(JSON.parse(this.d(r.snapshot)) as Invoice), ...live }
     const issuer = toIssuer(this.db.prepare('SELECT * FROM issuer WHERE id = ?').get(r.issuer_id as number) as Row)

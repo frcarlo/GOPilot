@@ -5,7 +5,7 @@ import { formatEur } from '../../core/money'
 import { formatDate } from '../../core/dates'
 
 const FILTERS: [StatusFilter, string][] = [
-  ['all', 'Alle'], ['draft', 'Entwurf'], ['final', 'Offen'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert'], ['storno', 'Storno']
+  ['all', 'Alle'], ['draft', 'Entwurf'], ['final', 'Offen'], ['paid', 'Bezahlt'], ['cancelled', 'Storniert'], ['storno', 'Storno'], ['archived', 'Archiviert']
 ]
 const PAGE_SIZE = 15
 
@@ -25,6 +25,7 @@ export function InvoiceTable(props: {
   const filtered = useMemo(() => filterInvoices(props.list, query, status), [props.list, query, status])
   const { rows, page: p, pages } = paginate(filtered, page, PAGE_SIZE)
   const count = (f: StatusFilter) => filterInvoices(props.list, '', f).length
+  const shown = props.list.filter((e) => !e.archived).length
   const openSum = filterInvoices(props.list, '', 'final').reduce((s, e) => s + e.totalCents, 0)
 
   return (
@@ -32,7 +33,7 @@ export function InvoiceTable(props: {
       <div className="page-head">
         <div>
           <h2>Alle Rechnungen</h2>
-          <p className="muted">{props.list.length} Rechnungen{openSum > 0 && <> · offen: <b>{formatEur(openSum)}</b></>}</p>
+          <p className="muted">{shown} {shown === 1 ? 'Rechnung' : 'Rechnungen'}{openSum > 0 && <> · offen: <b>{formatEur(openSum)}</b></>}</p>
         </div>
         <button className="primary" onClick={props.onNew}>Neue Rechnung</button>
       </div>

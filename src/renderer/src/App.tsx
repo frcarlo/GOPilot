@@ -12,7 +12,7 @@ import { InvoiceTable } from './InvoiceTable'
 import { Design } from './Design'
 import { Security } from './Security'
 import { useAccent, useTheme, type ThemeMode } from './theme'
-import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash } from './Icons'
+import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash, IconArchive } from './Icons'
 
 type Tab = 'invoice' | 'catalog' | 'settings' | 'design' | 'security'
 
@@ -74,7 +74,7 @@ export function App() {
   useEffect(() => {
     reloadCatalog()
     void window.api.listLayouts().then(setLayouts)
-    void reloadList().then((l) => { if (l[0]) void open(l[0].id, true) })
+    void reloadList().then((l) => { const first = l.find((r) => !r.archived) ?? l[0]; if (first) void open(first.id, true) })
   }, [])
 
   // Vorschau neu rendern, kurz nachdem sich etwas geändert hat.
@@ -155,11 +155,32 @@ export function App() {
     await open(id, true)
     notify(true, 'Kopie als neuer Entwurf angelegt')
   })
+  const deleteDraft = () => run(async () => {
+    if (!inv || inv.status !== 'draft') return
+    if (!window.confirm(`Entwurf ${inv.number} löschen?\n\nDer Entwurf wird endgültig entfernt. Das lässt sich nicht rückgängig machen.`)) return
+    const res = await window.api.deleteInvoice(inv.id)
+    setDirty(false)
+    setInv(null)
+    const l = await reloadList()
+    const next = l.find((r) => !r.archived)
+    if (next) await open(next.id, true)
+    else { const id = await window.api.newInvoice(); await reloadList(); await open(id, true) }
+    notify(true, res.numberFreed ? `Entwurf ${res.number} gelöscht. Die Nummer wird wieder vergeben.` : `Entwurf ${res.number} gelöscht.`)
+  })
+  const toggleArchived = () => run(async () => {
+    if (!inv || inv.status === 'draft') return
+    if (!inv.archived && inv.status === 'final' && inv.kind !== 'storno'
+      && !window.confirm(`Rechnung ${inv.number} ist noch nicht bezahlt. Trotzdem archivieren?\n\nSie verschwindet aus der Übersicht und zählt nicht mehr zu den offenen Beträgen.`)) return
+    const done = await window.api.archiveInvoice(inv.id, !inv.archived)
+    setInv(done)
+    await reloadList()
+    notify(true, done.archived ? 'Archiviert. Zu finden unter Alle Rechnungen › Archiviert.' : 'Wieder in der Übersicht')
+  })
   const openPdf = () => run(async () => { if (inv) await window.api.openPdf(inv.id) })
 
   const newInvoice = async () => {
-    if (!inv || !confirmDiscard()) return
-    const id = await window.api.newInvoice(inv.id)
+    if (!confirmDiscard()) return
+    const id = await window.api.newInvoice(inv?.id)
     await reloadList()
     await open(id, true)
     notify(true, 'Neue Rechnung angelegt')
@@ -196,7 +217,8 @@ export function App() {
 
   // Seitenleiste: die letzten 5, die geöffnete Rechnung bleibt immer sichtbar.
   const RECENT = 5
-  const recent = list.slice(0, RECENT)
+  const active = list.filter((r) => !r.archived)
+  const recent = active.slice(0, RECENT)
   if (inv && !recent.some((r) => r.id === inv.id)) {
     const cur = list.find((r) => r.id === inv.id)
     if (cur) recent.push(cur)
@@ -206,7 +228,7 @@ export function App() {
     <div className="app">
       <aside>
         <div className="brand">GOP<span>ilot</span></div>
-        <button className="primary new-btn" onClick={() => void createNew()} disabled={!inv} title="Neue Rechnung (Strg+N)"><IconPlus />Neue Rechnung</button>
+        <button className="primary new-btn" onClick={() => void createNew()} title="Neue Rechnung (Strg+N)"><IconPlus />Neue Rechnung</button>
         <nav aria-label="Bereiche">
           {nav.map(([t, label, Icon]) => (
             <button key={t} className={`nav-item${tab === t ? ' on' : ''}`} aria-current={tab === t ? 'page' : undefined} onClick={() => switchTab(t)}>
@@ -231,7 +253,7 @@ export function App() {
               ))}
             </ul>
             <button className={`all-btn${showAll ? ' on' : ''}`} onClick={() => setShowAll(true)} aria-pressed={showAll}>
-              Alle Rechnungen <span className="cnt">{list.length}</span>
+              Alle Rechnungen <span className="cnt">{active.length}</span>
             </button>
           </>
         )}
@@ -261,6 +283,7 @@ export function App() {
               <div className="title">
                 <h1>{inv.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} {inv.number}</h1>
                 <span className={`pill ${inv.kind === 'storno' ? 'storno' : inv.status}`}>{statusLabel(inv.status, inv.kind)}</span>
+                {inv.archived && <span className="pill archived">Archiviert</span>}
                 {dirty && <span className="unsaved">Nicht gespeichert</span>}
               </div>
               <div className="actions">
@@ -268,6 +291,7 @@ export function App() {
                   <>
                     <button onClick={save} disabled={!dirty} title="Speichern (Strg+S)">Speichern</button>
                     <button onClick={pdf} disabled={inv.lines.length === 0} title="Vorschau-PDF speichern (Entwurf)"><IconPdf />PDF</button>
+                    <button className="danger-ghost" onClick={deleteDraft} title="Entwurf endgültig löschen"><IconTrash />Löschen</button>
                     <button className="primary" onClick={finalize} disabled={inv.lines.length === 0}><IconCheck />Abschließen</button>
                   </>
                 ) : (
@@ -277,6 +301,7 @@ export function App() {
                     {inv.kind !== 'storno' && inv.status === 'final' && (
                       <button onClick={togglePaid} title="Zahlungseingang vermerken"><IconCheck />Bezahlt</button>
                     )}
+                    <button onClick={toggleArchived} title={inv.archived ? 'Wieder in der Übersicht anzeigen' : 'Aus der Übersicht ausblenden, bleibt aufbewahrt'}><IconArchive />{inv.archived ? 'Zurückholen' : 'Archivieren'}</button>
                     <button className="primary" onClick={openPdf}><IconPdf />PDF öffnen</button>
                   </>
                 )}
@@ -291,6 +316,7 @@ export function App() {
                     : inv.status === 'paid' ? <>Bezahlt am <b>{inv.paidAt ? formatDate(inv.paidAt) : '–'}</b> <button className="link inline" onClick={togglePaid}>zurücknehmen</button>. </>
                     : <>Abgeschlossen, Zahlung offen. </>}
                   {inv.finalizedAt && <>Abgeschlossen am {formatDate(inv.finalizedAt.slice(0, 10))}, nicht mehr änderbar.</>}
+                  {inv.archived && <> Archiviert, nicht in der Übersicht. <button className="link inline" onClick={toggleArchived}>zurückholen</button></>}
                 </div>
               )}
               <div className="form">

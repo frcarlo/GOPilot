@@ -4,13 +4,17 @@ export interface ListEntry {
   date: string
   status: string
   kind: string
+  archived?: boolean
   customerName: string
   totalCents: number
 }
 
-export type StatusFilter = 'all' | 'draft' | 'final' | 'paid' | 'cancelled' | 'storno'
+export type StatusFilter = 'all' | 'draft' | 'final' | 'paid' | 'cancelled' | 'storno' | 'archived'
 
+/** Archivierte Rechnungen erscheinen nur unter dem Filter „Archiviert“. */
 export function matchesStatus(e: ListEntry, f: StatusFilter): boolean {
+  if (f === 'archived') return Boolean(e.archived)
+  if (e.archived) return false
   if (f === 'all') return true
   if (f === 'storno') return e.kind === 'storno'
   return e.kind !== 'storno' && e.status === f

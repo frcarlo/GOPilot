@@ -142,6 +142,8 @@ function registerIpc(): void {
     await archivePdf(sid)
     return sid
   })
+  ipcMain.handle('invoice:delete', (_e, id: number) => R().deleteDraft(id))
+  ipcMain.handle('invoice:archive', (_e, id: number, archived: boolean) => R().setArchived(id, archived))
   ipcMain.handle('invoice:copy', (_e, id: number) => R().copy(id, today()))
   ipcMain.handle('pdf:open', async (_e, id: number) => {
     const inv = R().getInvoice(id)
@@ -151,8 +153,8 @@ function registerIpc(): void {
     if (err) throw new Error(err)
     return path
   })
-  ipcMain.handle('invoice:new', (_e, fromId: number) => {
-    const src = R().getInvoice(fromId)
+  ipcMain.handle('invoice:new', (_e, fromId?: number) => {
+    const src = fromId ? R().getInvoice(fromId) : { issuer: R().getIssuer(), layoutId: 'modern' }
     const today = new Date().toISOString().slice(0, 10)
     // Neue Rechnung bekommt einen eigenen, leeren Empfänger, damit Änderungen keine andere Rechnung betreffen.
     const customerId = R().createCustomer({ salutation: 'Frau', firstName: '', lastName: '', street: '', city: '', diagnosis: '' })

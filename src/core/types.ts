@@ -66,6 +66,8 @@ export interface Invoice {
   finalizedAt?: string
   paidAt?: string
   pdfPath?: string
+  /** Aus der Übersicht ausgeblendet (nur abgeschlossene Rechnungen) */
+  archived?: boolean
   layoutId: string
   diagnosis: string
   issuer: Issuer

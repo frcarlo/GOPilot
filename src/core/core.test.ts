@@ -143,6 +143,13 @@ describe('Rechnungsübersicht', () => {
     expect(filterInvoices(list, '', 'final').map((x) => x.number)).toEqual(['2-2026'])
     expect(filterInvoices(list, '', 'storno').map((x) => x.number)).toEqual(['3-2026'])
   })
+  it('zeigt archivierte nur unter „Archiviert“', async () => {
+    const { filterInvoices } = await import('./invoice-list')
+    const withArchived = [...list, { ...e('5-2026', 'Max Muster', 'paid'), archived: true }]
+    expect(filterInvoices(withArchived, 'max').map((x) => x.number)).toEqual(['2-2026', '3-2026'])
+    expect(filterInvoices(withArchived, '', 'paid').map((x) => x.number)).toEqual(['1-2026'])
+    expect(filterInvoices(withArchived, 'max', 'archived').map((x) => x.number)).toEqual(['5-2026'])
+  })
   it('teilt in Seiten', async () => {
     const { paginate } = await import('./invoice-list')
     const items = Array.from({ length: 23 }, (_, i) => i)
