@@ -47,6 +47,14 @@ export function InvoiceTable(props: {
           ))}
         </div>
       </div>
+      <div className="pager">
+        <span className="muted">{filtered.length === 0 ? '0 Treffer' : `${(p - 1) * PAGE_SIZE + 1}–${Math.min(p * PAGE_SIZE, filtered.length)} von ${filtered.length}`}</span>
+        <div>
+          <button onClick={() => setPage(p - 1)} disabled={p <= 1} aria-label="Vorherige Seite">‹ Zurück</button>
+          <span className="pg">Seite {p} von {pages}</span>
+          <button onClick={() => setPage(p + 1)} disabled={p >= pages} aria-label="Nächste Seite">Weiter ›</button>
+        </div>
+      </div>
       <table className="grid inv-table">
         <thead><tr><th>Nummer</th><th>Datum</th><th>Empfänger</th><th>Status</th><th className="num">Betrag</th></tr></thead>
         <tbody>
@@ -63,14 +71,6 @@ export function InvoiceTable(props: {
           {rows.length === 0 && <tr><td colSpan={5} className="empty">Keine Rechnung gefunden.</td></tr>}
         </tbody>
       </table>
-      <div className="pager">
-        <span className="muted">{filtered.length === 0 ? '0 Treffer' : `${(p - 1) * PAGE_SIZE + 1}–${Math.min(p * PAGE_SIZE, filtered.length)} von ${filtered.length}`}</span>
-        <div>
-          <button onClick={() => setPage(p - 1)} disabled={p <= 1} aria-label="Vorherige Seite">‹ Zurück</button>
-          <span className="pg">Seite {p} von {pages}</span>
-          <button onClick={() => setPage(p + 1)} disabled={p >= pages} aria-label="Nächste Seite">Weiter ›</button>
-        </div>
-      </div>
     </div>
   )
 }
