@@ -21,6 +21,10 @@ export interface Design {
   columns: { code: boolean; points: boolean; factor: boolean }
   footer: { practice: boolean; contact: boolean; bank: boolean; tax: boolean; pageNumbers: boolean }
   girocode: boolean
+  /** Schriftgröße der Überschrift „Rechnung …“ in pt */
+  titleSize: number
+  /** Schriftgröße des Praxisnamens im Briefkopf in pt */
+  practiceSize: number
   /** Anschrift im Fenster verschieben (mm), positiv = nach rechts bzw. unten */
   addressOffset: { x: number; y: number }
   texts: Partial<DesignTexts>
@@ -34,6 +38,16 @@ export const FONTS: Record<FontChoice, { label: string; family: string; hint: st
 
 export const FONT_SIZES = [9, 9.5, 10, 10.5, 11]
 
+/** Wählbare Größen für Überschrift und Praxisname (pt). */
+export const HEADING_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24]
+export const DEFAULT_HEADING_SIZE = 13
+
+/** Gültige Überschriftgröße oder undefined. */
+export function headingSize(v: unknown): number | undefined {
+  const n = Number(v)
+  return Number.isFinite(n) && n >= 8 && n <= 30 ? Math.round(n * 2) / 2 : undefined
+}
+
 export const DEFAULT_DESIGN: Design = {
   font: 'modern',
   fontSize: 10,
@@ -44,6 +58,8 @@ export const DEFAULT_DESIGN: Design = {
   columns: { code: true, points: false, factor: true },
   footer: { practice: true, contact: true, bank: true, tax: true, pageNumbers: true },
   girocode: true,
+  titleSize: DEFAULT_HEADING_SIZE,
+  practiceSize: DEFAULT_HEADING_SIZE,
   addressOffset: { x: 0, y: 0 },
   texts: {}
 }
@@ -82,6 +98,9 @@ export function mergeDesign(raw: unknown): Design {
     columns: { ...DEFAULT_DESIGN.columns, ...(d.columns ?? {}) },
     footer: { ...DEFAULT_DESIGN.footer, ...(d.footer ?? {}) },
     girocode: d.girocode ?? DEFAULT_DESIGN.girocode,
+    // Bisher 1,3 × Grundschrift: ältere Einstellungen behalten so ihr Aussehen.
+    titleSize: headingSize(d.titleSize) ?? Math.round(fontSize * 1.3 * 2) / 2,
+    practiceSize: headingSize(d.practiceSize) ?? Math.round(fontSize * 1.3 * 2) / 2,
     addressOffset: { x: clampMm(d.addressOffset?.x), y: clampMm(d.addressOffset?.y) },
     texts
   }
@@ -95,6 +114,8 @@ export interface InvoiceDesign {
   font?: FontChoice
   columns?: Partial<Design['columns']>
   girocode?: boolean
+  titleSize?: number
+  practiceSize?: number
   texts?: Partial<DesignTexts>
   accent?: string
   /** vollständige Gestaltung zum Zeitpunkt des Abschließens */
@@ -108,6 +129,8 @@ export function cleanInvoiceDesign(o: InvoiceDesign | undefined): InvoiceDesign 
   if (o.font && o.font in FONTS) out.font = o.font
   if (o.columns && Object.keys(o.columns).length) out.columns = { ...o.columns }
   if (typeof o.girocode === 'boolean') out.girocode = o.girocode
+  const ts = headingSize(o.titleSize); if (ts) out.titleSize = ts
+  const ps = headingSize(o.practiceSize); if (ps) out.practiceSize = ps
   const texts: Partial<DesignTexts> = {}
   for (const [k, v] of Object.entries(o.texts ?? {})) if (typeof v === 'string' && v.trim()) texts[k as keyof DesignTexts] = v
   if (Object.keys(texts).length) out.texts = texts
@@ -125,6 +148,8 @@ export function applyInvoiceDesign(base: Design, baseAccent: string, o?: Invoice
       ...base,
       font: o.font ?? base.font,
       girocode: o.girocode ?? base.girocode,
+      titleSize: o.titleSize ?? base.titleSize,
+      practiceSize: o.practiceSize ?? base.practiceSize,
       columns: { ...base.columns, ...(o.columns ?? {}) },
       texts: { ...base.texts, ...(o.texts ?? {}) }
     }),

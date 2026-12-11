@@ -23,7 +23,7 @@ header.align-center { flex-direction: column; align-items: center; text-align: c
 header.align-center .brand { flex-direction: column; gap: 2mm; }
 header.align-center .hdr-r { text-align: center; }
 
-.brand b { font-size: 1.3rem; display: block; }
+.brand b { font-size: var(--practice-size, 1.3rem); line-height: 1.2; display: block; }
 .brand span, .muted { color: var(--muted); }
 .hdr-r { text-align: right; color: var(--muted); font-size: 0.9rem; }
 /* Anschrift für DIN-lang-Fensterumschlag: 20 mm vom linken Rand, feinjustierbar über --addr-x/--addr-y. */
@@ -35,7 +35,7 @@ header.align-center .hdr-r { text-align: center; }
 .info span { color: var(--muted); }
 .info .due { border-top: .5pt solid var(--line); margin-top: 1mm; padding-top: 1.6mm; font-weight: 700; }
 .info .due span { color: var(--ink); }
-h1 { font-size: 1.3rem; margin: 8mm 0 1mm; font-weight: 700; }
+h1 { font-size: var(--title-size, 1.3rem); margin: 8mm 0 1mm; font-weight: 700; }
 .sub { margin: 0 0 6mm; }
 .diagnosis { margin: 3mm 0 2mm; }
 .salutation { margin: 4mm 0 2mm; }

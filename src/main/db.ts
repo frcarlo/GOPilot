@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { CatalogItem, Customer, Invoice, InvoiceLine, Issuer, TaxSetting } from '../core/types'
 import { DEFAULT_TAX, normalizeTax, vatCents } from '../core/tax'
-import { seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
+import { emptyIssuer, seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
 import { REMOVED_STANDARD, standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
 import { formatInvoiceNumber, nextCounter, parseCounter, validateInvoiceNumber } from '../core/numbering'
 import { lineCents } from '../core/calc'
@@ -82,14 +82,18 @@ export class Repo {
 
   private readonly key: Buffer | null
 
-  /** @param key Datenschlüssel (32 Byte). Ohne Schlüssel bleibt alles Klartext (Tests, alte Versionen). */
-  constructor(file: string, key?: Buffer) {
+  /**
+   * @param key Datenschlüssel (32 Byte). Ohne Schlüssel bleibt alles Klartext (Tests, alte Versionen).
+   * @param opts.demo Neue Datenbank mit Beispiel-Praxis, -Empfänger und -Rechnung füllen (Tests, Demo).
+   *   Ohne demo startet eine neue Datenbank mit leeren Stammdaten. Bestehende Datenbanken bleiben unverändert.
+   */
+  constructor(file: string, key?: Buffer, opts: { demo?: boolean } = {}) {
     this.key = key ?? null
     this.db = new DatabaseSync(file)
     this.db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;')
     this.db.exec(SCHEMA)
     this.migrate()
-    this.seedIfEmpty()
+    this.seedIfEmpty(opts.demo === true)
     this.ensureStandardCatalog()
     this.encryptExisting()
   }
@@ -224,19 +228,20 @@ export class Repo {
     this.db.prepare('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value)
   }
 
-  private seedIfEmpty(): void {
+  private seedIfEmpty(demo: boolean): void {
     const n = (this.db.prepare('SELECT COUNT(*) AS n FROM issuer').get() as Row).n as number
     if (n > 0) return
-    const i = seedIssuer
+    const i = demo ? seedIssuer : emptyIssuer
     const issuerId = Number(this.db.prepare(
       `INSERT INTO issuer(practice,name,role,street,city,place,phone,fax,email,tax_no,bsnr,lanr,bank_name,account_holder,iban,bic)
        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(i.practice, i.name, i.role, i.street, i.city, i.place, i.phone, i.fax, i.email, i.taxNo, i.bsnr, i.lanr,
       i.bankName, i.accountHolder, i.iban, i.bic).lastInsertRowid)
     this.insertCatalogIfMissing(seedCatalog)
+    this.setSetting('number_pattern', '{n}-{yyyy}')
+    if (!demo) return
     const c = seedCustomer
     const customerId = this.createCustomer(c)
-    this.setSetting('number_pattern', '{n}-{yyyy}')
     this.setSetting('number_counter', '1')
     this.setSetting('number_year', '2026')
     this.createInvoice({ date: '2026-12-09', issuerId, customerId, diagnosis: c.diagnosis, lines: seedLines })
@@ -336,6 +341,7 @@ export class Repo {
   /** Prüft, ob ein Entwurf abgeschlossen werden kann. Liefert eine Liste von Problemen (leer = ok). */
   checkFinalizable(inv: Invoice): string[] {
     const problems: string[] = []
+    if (!inv.issuer.name.trim()) problems.push('Die Stammdaten der Praxis fehlen (Rubrik Stammdaten).')
     if (inv.lines.length === 0) problems.push('Die Rechnung hat keine Positionen.')
     if (!inv.customer.lastName.trim()) problems.push('Der Name des Empfängers fehlt.')
     if (!inv.customer.street.trim() || !inv.customer.city.trim()) problems.push('Die Anschrift des Empfängers ist unvollständig.')

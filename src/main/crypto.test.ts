@@ -63,7 +63,7 @@ describe('Datenbank verschlüsselt', () => {
   it('speichert Personendaten und Diagnosen nur verschlüsselt', () => {
     const file = join(dir, 'neu.sqlite')
     const key = newDataKey()
-    const repo = new Repo(file, key)
+    const repo = new Repo(file, key, { demo: true })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     repo.updateDraft({ ...inv, customer: { ...inv.customer, title: 'Dr.' } })
     repo.finalize(inv.id)
@@ -80,14 +80,14 @@ describe('Datenbank verschlüsselt', () => {
 
   it('stellt eine bestehende Klartext-Datenbank um, ohne Daten zu verlieren', () => {
     const file = join(dir, 'alt.sqlite')
-    const plain = new Repo(file)
+    const plain = new Repo(file, undefined, { demo: true })
     const id = plain.listInvoices()[0].id
     plain.finalize(id)
     const before = plain.getInvoice(id)
     expect(plain.isPlaintext()).toBe(true)
     plain.close()
     const key = newDataKey()
-    const enc = new Repo(file, key)
+    const enc = new Repo(file, key, { demo: true })
     expect(enc.isPlaintext()).toBe(false)
     const after = enc.getInvoice(id)
     expect(after.customer).toEqual(before.customer)
@@ -103,7 +103,7 @@ describe('Datenbank verschlüsselt', () => {
 
   it('Sicherung einer echten Datenbank lässt sich auf „anderem Rechner“ öffnen', () => {
     const file = join(dir, 'quelle.sqlite'); const key = newDataKey()
-    const repo = new Repo(file, key)
+    const repo = new Repo(file, key, { demo: true })
     const copy = join(dir, 'kopie.sqlite'); repo.backupTo(copy); repo.close()
     const backup = makeBackup(key, readFileSync(copy), 'umzug-12345')
     const { dek, db } = readBackup(backup, 'umzug-12345')

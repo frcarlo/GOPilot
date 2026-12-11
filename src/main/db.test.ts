@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { Repo } from './db'
 import { computeTotals } from '../core/calc'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 describe('Datenbank', () => {
   it('legt Beispieldaten an und liefert die Rechnung', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const list = repo.listInvoices()
     expect(list).toHaveLength(1)
     expect(list[0].number).toBe('2-2026') // wie in der Vorlage
@@ -17,14 +20,14 @@ describe('Datenbank', () => {
     repo.close()
   })
   it('vergibt fortlaufende Nummern', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     const id = repo.createInvoice({ date: '2026-12-10', issuerId: inv.issuer.id, customerId: inv.customer.id, diagnosis: '', lines: inv.lines })
     expect(repo.getInvoice(id).number).toBe('3-2026')
     repo.close()
   })
   it('ändert die Stammdaten des Rechnungsstellers', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const i = repo.getIssuer()
     repo.updateIssuer({ ...i, name: 'Dr. Neu', iban: 'DE02 1203 0000 0000 2020 51' })
     expect(repo.getIssuer()).toMatchObject({ name: 'Dr. Neu', iban: 'DE02 1203 0000 0000 2020 51' })
@@ -32,7 +35,7 @@ describe('Datenbank', () => {
     repo.close()
   })
   it('speichert den Empfänger mit der Rechnung', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     repo.updateDraft({ ...inv, diagnosis: '', customer: { ...inv.customer, salutation: 'Herr', lastName: 'Beispiel', street: 'Neuer Weg 1' } })
     const back = repo.getInvoice(inv.id)
@@ -41,7 +44,7 @@ describe('Datenbank', () => {
     repo.close()
   })
   it('schließt ab, sperrt, markiert bezahlt, storniert und kopiert', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const id = repo.listInvoices()[0].id
     const fin = repo.finalize(id)
     expect(fin.status).toBe('final')
@@ -67,7 +70,7 @@ describe('Datenbank', () => {
     repo.close()
   })
   it('meldet fehlende Angaben vor dem Abschließen', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     expect(repo.checkFinalizable(inv)).toEqual([])
     const bad = { ...inv, lines: [], customer: { ...inv.customer, lastName: '' } }
@@ -82,7 +85,7 @@ describe('Rechnungstext', () => {
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
     const layout = loadLayout(join(process.cwd(), 'layouts', 'modern'))
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     const many = await renderInvoiceHtml(inv, layout)
     expect(many).toContain('<p class="salutation">Sehr geehrte Frau Mustermann,</p>')
@@ -101,7 +104,7 @@ describe('Gestaltung', () => {
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
     const layout = loadLayout(join(process.cwd(), 'layouts', 'modern'))
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     return { layout, renderInvoiceHtml, repo, inv }
   }
@@ -175,7 +178,7 @@ describe('Titel', () => {
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
     const layout = loadLayout(join(process.cwd(), 'layouts', 'modern'))
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     expect(inv.customer.title).toBe('')
     repo.updateDraft({ ...inv, customer: { ...inv.customer, title: 'Dr.' } })
@@ -194,7 +197,7 @@ describe('Titel', () => {
 
 describe('Löschen und Archivieren', () => {
   it('löscht nur Entwürfe und gibt die letzte Nummer wieder frei', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const seed = repo.getInvoice(repo.listInvoices()[0].id)
     const mk = () => {
       const cid = repo.createCustomer({ salutation: 'Frau', firstName: '', lastName: 'X', street: '', city: '', diagnosis: '' })
@@ -216,7 +219,7 @@ describe('Löschen und Archivieren', () => {
     repo.close()
   })
   it('archiviert abgeschlossene Rechnungen und holt sie zurück', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const id = repo.listInvoices()[0].id
     expect(() => repo.setArchived(id, true)).toThrow(/Entwürfe/)
     repo.finalize(id)
@@ -231,7 +234,7 @@ describe('Löschen und Archivieren', () => {
 describe('Leistungspakete', () => {
   it('Standard, Speichern, Prüfung und Positionen aus dem Katalog', async () => {
     const { packageLines, parseCodes } = await import('../core/packages')
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     expect(repo.getPackages()).toEqual([{ name: 'Einzeltherapie', codes: ['870', '801'] }])
     const { lines, missing } = packageLines(repo.getPackages()[0], repo.listCatalog(), '2026-12-11')
     expect(missing).toEqual([])
@@ -255,7 +258,7 @@ describe('Umsatzsteuer', () => {
     const { loadLayout } = await import('../core/layout')
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const id = repo.listInvoices()[0].id
     const inv = repo.getInvoice(id)
     expect(inv.tax).toEqual({ mode: 'exempt', rate: 19 })
@@ -286,7 +289,7 @@ describe('Umsatzsteuer', () => {
 
 describe('Analogziffern', () => {
   it('Standardkatalog hat A812 viermal, keine 812 mehr; Bearbeiten per id', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const cat = repo.listCatalog()
     expect(cat.filter((c) => c.code === 'A812').map((c) => c.text.split(',')[0])).toEqual(expect.arrayContaining(['Psychotherapeutische Sprechstunde', 'Psychotherapeutische Akutbehandlung', 'Psychotherapeutische Kurzzeittherapie', 'Gruppenpsychotherapeutische Kurzzeittherapie (2–9 Teilnehmer)']))
     expect(cat.some((c) => c.code === '812')).toBe(false)
@@ -309,7 +312,7 @@ describe('Analogziffern', () => {
       INSERT INTO catalog_item(code,schedule,text,points,default_factor) VALUES('812','GOP','Notfallbehandlung bei akuter Dekompensation oder Suizidversuch',500,'2.3');
       INSERT INTO catalog_item(code,schedule,text,points,default_factor) VALUES('999','FREI','Eigene Leistung',100,'1.0');`)
     old.close()
-    const repo = new Repo(file)
+    const repo = new Repo(file, undefined, { demo: true })
     const cat = repo.listCatalog()
     expect(cat.some((c) => c.code === '812')).toBe(false)
     expect(cat.some((c) => c.code === '999')).toBe(true)
@@ -324,7 +327,7 @@ describe('Gestaltung pro Rechnung', () => {
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
     const layout = loadLayout(join(__dirname, '../../layouts/modern'))
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const id = repo.listInvoices()[0].id
     const inv = repo.getInvoice(id)
     repo.updateDraft({ ...inv, design: { texts: { intro: 'Für die Begutachtung berechne ich:' }, columns: { points: true }, accent: '#8c2f4a' } })
@@ -354,13 +357,36 @@ describe('Gestaltung pro Rechnung', () => {
   })
 })
 
+describe('Schriftgröße Überschrift und Praxisname', () => {
+  it('Standard 13 pt, einstellbar in Gestaltung und pro Rechnung', async () => {
+    const { loadLayout } = await import('../core/layout')
+    const { renderInvoiceHtml } = await import('../core/render')
+    const { mergeDesign } = await import('../core/design')
+    const layout = loadLayout(join(__dirname, '../../layouts/modern'))
+    const repo = new Repo(':memory:', undefined, { demo: true })
+    expect(repo.getDesign()).toMatchObject({ titleSize: 13, practiceSize: 13 })
+    // alte Einstellung ohne Werte: 1,3 × Grundschrift wie bisher
+    expect(mergeDesign({ fontSize: 11 })).toMatchObject({ titleSize: 14.5, practiceSize: 14.5 })
+    repo.setDesign({ ...repo.getDesign(), titleSize: 16, practiceSize: 18 })
+    const id = repo.listInvoices()[0].id
+    let html = await renderInvoiceHtml(repo.getInvoice(id), layout, repo.renderOptions(repo.getInvoice(id)))
+    expect(html).toContain('--title-size:16pt;--practice-size:18pt;')
+    repo.updateDraft({ ...repo.getInvoice(id), design: { titleSize: 20 } })
+    const inv = repo.getInvoice(id)
+    expect(inv.design).toEqual({ titleSize: 20 })
+    html = await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))
+    expect(html).toContain('--title-size:20pt;--practice-size:18pt;')
+    repo.close()
+  })
+})
+
 describe('Rechnungsnummer von Hand', () => {
   it('ändert die Nummer im Entwurf, prüft Duplikate und zählt sinnvoll weiter', async () => {
     const { parseCounter } = await import('../core/numbering')
     expect(parseCounter('{n}-{yyyy}', '7-2026', '2026-12-11')).toBe(7)
     expect(parseCounter('RE-{yy}{mm}-{n:2}', 'RE-2612-05', '2026-12-11')).toBe(5)
     expect(parseCounter('{n}-{yyyy}', 'Sonder-1', '2026-12-11')).toBeNull()
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { demo: true })
     const a = repo.getInvoice(repo.listInvoices()[0].id) // 2-2026
     const b = repo.createInvoice({ date: '2026-12-10', issuerId: a.issuer.id, customerId: a.customer.id, diagnosis: '', lines: a.lines }) // 3-2026
     expect(() => repo.updateDraft({ ...repo.getInvoice(b), number: '2-2026' })).toThrow(/schon vergeben/)
@@ -374,6 +400,34 @@ describe('Rechnungsnummer von Hand', () => {
     expect(repo.getInvoice(d).number).toBe('12-2026')
     repo.finalize(d)
     expect(() => repo.updateDraft({ ...repo.getInvoice(d), number: '99-2026' })).toThrow(/Fertige/)
+    repo.close()
+  })
+})
+
+describe('Neuinstallation', () => {
+  it('startet mit leeren Stammdaten, ohne Empfänger und ohne Rechnung', () => {
+    const repo = new Repo(':memory:')
+    const i = repo.getIssuer()
+    expect([i.practice, i.name, i.role, i.street, i.city, i.iban, i.taxNo]).toEqual(['', '', '', '', '', '', ''])
+    expect(repo.listInvoices()).toEqual([])
+    expect(repo.listCatalog().length).toBeGreaterThan(0)
+    repo.close()
+  })
+
+  it('lässt eine bestehende Datenbank unverändert', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'gopilot-')), 'alt.sqlite')
+    const demo = new Repo(file, undefined, { demo: true })
+    const name = demo.getIssuer().name
+    demo.close()
+    const again = new Repo(file)
+    expect(again.getIssuer().name).toBe(name)
+    expect(again.listInvoices().length).toBe(1)
+    again.close()
+  })
+
+  it('verlangt Stammdaten vor dem Abschließen', () => {
+    const repo = new Repo(':memory:')
+    expect(repo.checkFinalizable({ issuer: repo.getIssuer(), lines: [], customer: { lastName: 'X', street: 'a', city: 'b' } } as never)).toContain('Die Stammdaten der Praxis fehlen (Rubrik Stammdaten).')
     repo.close()
   })
 })

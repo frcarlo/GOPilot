@@ -17,7 +17,8 @@ import { InvoiceTable } from './InvoiceTable'
 import { Design } from './Design'
 import { Security } from './Security'
 import { useAccent, useTheme, type ThemeMode } from './theme'
-import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash, IconArchive, LogoMark } from './Icons'
+import { About } from './About'
+import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash, IconArchive, IconCopy, LogoMark } from './Icons'
 
 type Tab = 'invoice' | 'catalog' | 'settings' | 'design' | 'security'
 
@@ -36,6 +37,19 @@ export function App() {
   const [tab, setTab] = useState<Tab>('invoice')
   const [theme, setTheme] = useTheme()
   const [accent, setAccent] = useAccent()
+  const [needsSetup, setNeedsSetup] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const [version, setVersion] = useState('')
+  useEffect(() => {
+    void window.api.appInfo().then((i) => setVersion(i.version))
+    return window.api.onAbout(() => setAboutOpen(true))
+  }, [])
+  const [loaded, setLoaded] = useState(false)
+  const checkSetup = useCallback(async () => {
+    const i = await window.api.getIssuer()
+    setNeedsSetup(!i.name.trim())
+    return !i.name.trim()
+  }, [])
   const [list, setList] = useState<InvoiceSummary[]>([])
   const [inv, setInv] = useState<Invoice | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -83,7 +97,12 @@ export function App() {
     reloadCatalog()
     void window.api.getPackages().then(setPackages)
     void window.api.listLayouts().then(setLayouts)
-    void reloadList().then((l) => { const first = l.find((r) => !r.archived) ?? l[0]; if (first) void open(first.id, true) })
+    void Promise.all([reloadList(), checkSetup()]).then(([l, setup]) => {
+      const first = l.find((r) => !r.archived) ?? l[0]
+      if (first) void open(first.id, true)
+      else if (setup) setTab('settings') // Erster Start: direkt zu den Stammdaten
+      setLoaded(true)
+    })
   }, [])
 
   // Vorschau neu rendern, kurz nachdem sich etwas geändert hat.
@@ -166,12 +185,19 @@ export function App() {
     await open(sid, true)
     notify(true, 'Stornorechnung erstellt und archiviert')
   })
-  const copyInvoice = () => run(async () => {
-    if (!inv || !confirmDiscard()) return
-    const id = await window.api.copyInvoice(inv.id)
-    await reloadList()
+  /** Duplizieren (Klonen): neuer Entwurf mit neuer Nummer, heutigem Datum, gleichem Empfänger und Positionen. */
+  const copyInvoice = (fromId?: number) => run(async () => {
+    const srcId = fromId ?? inv?.id
+    if (!srcId) return
+    // Ungespeicherte Änderungen am offenen Entwurf erst sichern, damit die Kopie sie enthält.
+    if (inv && dirty) {
+      if (inv.status === 'draft' && srcId === inv.id && !numberErr) { await window.api.saveInvoice(inv); setDirty(false) }
+      else if (!confirmDiscard()) return
+    }
+    const id = await window.api.copyInvoice(srcId)
+    const l = await reloadList()
     await open(id, true)
-    notify(true, 'Kopie als neuer Entwurf angelegt')
+    notify(true, `Dupliziert als neuer Entwurf ${l.find((r) => r.id === id)?.number ?? ''}`.trim())
   })
   const deleteDraft = () => run(async () => {
     if (!inv || inv.status !== 'draft') return
@@ -207,7 +233,7 @@ export function App() {
   const newRef = useRef(createNew)
   newRef.current = createNew
   // Der Entwurf bleibt beim Tabwechsel erhalten, daher keine Rückfrage nötig.
-  const switchTab = (t: Tab) => { setTab(t); setShowAll(false) }
+  const switchTab = (t: Tab) => { setTab(t); setShowAll(false); if (needsSetup) void checkSetup() }
 
   // Strg+S / Cmd+S speichert.
   const saveRef = useRef(save)
@@ -283,6 +309,7 @@ export function App() {
             <button key={m} className={theme === m ? 'on' : ''} aria-pressed={theme === m} onClick={() => setTheme(m)}>{label}</button>
           ))}
         </div>
+        <button className="link version-link" onClick={() => setAboutOpen(true)} title="Über GOPilot">GOPilot {version && `v${version}`}</button>
       </aside>
 
       {tab === 'security' ? (
@@ -290,12 +317,12 @@ export function App() {
       ) : tab === 'design' ? (
         <main className="single design-main"><Design accent={accent} onAccent={setAccent} invoice={inv} /></main>
       ) : tab === 'settings' ? (
-        <main className="single"><Settings onSaved={() => { if (inv && !dirty) void open(inv.id, true) }} /></main>
+        <main className="single"><Settings onSaved={() => { void checkSetup(); if (inv && !dirty) void open(inv.id, true) }} /></main>
       ) : tab === 'catalog' ? (
         <main className="single"><Catalog items={catalog} reload={reloadCatalog} packages={packages} onPackages={setPackages} /></main>
       ) : showAll ? (
         <main className="single">
-          <InvoiceTable list={list} currentId={inv?.id} statusLabel={statusLabel} onOpen={(id) => void open(id, inv?.id === id)} onNew={newInvoice} />
+          <InvoiceTable list={list} currentId={inv?.id} statusLabel={statusLabel} onOpen={(id) => void open(id, inv?.id === id)} onNew={newInvoice} onCopy={(id) => void copyInvoice(id)} />
         </main>
       ) : inv ? (
         <main>
@@ -312,12 +339,13 @@ export function App() {
                   <>
                     <button onClick={save} disabled={!dirty || !!numberErr} title="Speichern (Strg+S)">Speichern</button>
                     <button onClick={pdf} disabled={inv.lines.length === 0} title="Vorschau-PDF speichern (Entwurf)"><IconPdf />PDF</button>
+                    <button onClick={() => copyInvoice()} title="Klonen: neuer Entwurf mit gleichem Empfänger und Positionen"><IconCopy />Duplizieren</button>
                     <button className="danger-ghost" onClick={deleteDraft} title="Entwurf endgültig löschen"><IconTrash />Löschen</button>
                     <button className="primary" onClick={finalize} disabled={inv.lines.length === 0}><IconCheck />Abschließen</button>
                   </>
                 ) : (
                   <>
-                    <button onClick={copyInvoice} title="Neuer Entwurf mit gleichem Empfänger und Positionen">Kopieren</button>
+                    <button onClick={() => copyInvoice()} title="Klonen: neuer Entwurf mit gleichem Empfänger und Positionen"><IconCopy />Duplizieren</button>
                     {inv.kind !== 'storno' && inv.status !== 'cancelled' && <button onClick={cancelInvoice}>Stornieren</button>}
                     {inv.kind !== 'storno' && inv.status === 'final' && (
                       <button onClick={togglePaid} title="Zahlungseingang vermerken"><IconCheck />Bezahlt</button>
@@ -328,6 +356,11 @@ export function App() {
                 )}
               </div>
             </header>
+            {needsSetup && (
+              <div className="setup-hint" role="note">
+                Bitte die <button className="link inline" onClick={() => switchTab('settings')}>Stammdaten der Praxis</button> ausfüllen. Ohne sie fehlt der Briefkopf und die Rechnung lässt sich nicht abschließen.
+              </div>
+            )}
 
             <div className="scroll">
               {!editable && (
@@ -443,10 +476,21 @@ export function App() {
             <iframe title="Rechnungsvorschau" srcDoc={html.replace('</head>', `<style>@media screen{html{zoom:${zoom.toFixed(3)}}}</style></head>`)} sandbox="" />
           </section>
         </main>
+      ) : loaded ? (
+        <main className="single">
+          <div className="empty-start">
+            <h2>Noch keine Rechnung</h2>
+            {needsSetup
+              ? <p>Bitte zuerst die <button className="link inline" onClick={() => switchTab('settings')}>Stammdaten der Praxis</button> ausfüllen. Danach mit „Neue Rechnung“ beginnen.</p>
+              : <p>Mit „Neue Rechnung“ legen Sie die erste Rechnung an.</p>}
+            <button className="primary" onClick={() => void createNew()}><IconPlus />Neue Rechnung</button>
+          </div>
+        </main>
       ) : (
         <main className="single"><p>Lade …</p></main>
       )}
 
+      {aboutOpen && <About onClose={() => setAboutOpen(false)} />}
       {toast && <div className={`toast ${toast.ok ? 'ok' : 'err'}`} role="status">{toast.text}</div>}
     </div>
   )

@@ -3,7 +3,7 @@ import type { Invoice } from '../../core/types'
 import type { InvoiceSettings } from '../../main/db'
 import { formatInvoiceNumber, nextCounter } from '../../core/numbering'
 import { ACCENT_PRESETS, DEFAULT_ACCENT, normalizeHex } from '../../core/color'
-import { DEFAULT_DESIGN, FONTS, FONT_SIZES, TEXT_PLACEHOLDERS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice, type HeaderAlign } from '../../core/design'
+import { DEFAULT_DESIGN, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice, type HeaderAlign } from '../../core/design'
 
 export const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number }[] = [
   { key: 'salutation', label: 'Anrede' },
@@ -15,6 +15,12 @@ export const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number
 ]
 const NUMBER_EXAMPLES = ['{n}-{yyyy}', '{yyyy}-{n:3}', 'RE-{yy}{mm}-{n:2}', '{n}']
 const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+
+/** Auswahl der Überschriftgrößen; ein gespeicherter Zwischenwert bleibt wählbar. */
+export function sizeOptions(current?: number) {
+  const list = current && !HEADING_SIZES.includes(current) ? [...HEADING_SIZES, current].sort((a, b) => a - b) : HEADING_SIZES
+  return list.map((s) => <option key={s} value={s}>{String(s).replace('.', ',')} pt{s === DEFAULT_HEADING_SIZE ? ' (Standard)' : ''}</option>)
+}
 
 /** Eigene Rubrik „Gestaltung“: Farbe, Schrift, Briefkopf, Tabelle, Fußzeile, Texte, Nummern. Änderungen gelten sofort. */
 import { TaxPicker } from './TaxPicker'
@@ -118,6 +124,16 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           <label className="short">Schriftgröße
             <select value={design.fontSize} onChange={(e) => patch({ fontSize: Number(e.target.value) })}>
               {FONT_SIZES.map((s) => <option key={s} value={s}>{String(s).replace('.', ',')} pt{s === 10 ? ' (Standard)' : ''}</option>)}
+            </select>
+          </label>
+          <label className="short">Überschrift „Rechnung“
+            <select value={design.titleSize} onChange={(e) => patch({ titleSize: Number(e.target.value) })}>
+              {sizeOptions(design.titleSize)}
+            </select>
+          </label>
+          <label className="short">Praxisname im Briefkopf
+            <select value={design.practiceSize} onChange={(e) => patch({ practiceSize: Number(e.target.value) })}>
+              {sizeOptions(design.practiceSize)}
             </select>
           </label>
         </fieldset>

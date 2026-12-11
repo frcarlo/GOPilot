@@ -6,29 +6,29 @@ type Field = { key: keyof Issuer; label: string; wide?: boolean; placeholder?: s
 
 const groups: { title: string; fields: Field[] }[] = [
   { title: 'Praxis', fields: [
-    { key: 'practice', label: 'Praxisname', wide: true },
+    { key: 'practice', label: 'Praxisname', wide: true, placeholder: 'z. B. Praxis für Psychotherapie' },
     { key: 'name', label: 'Name mit Titel', placeholder: 'Dipl.-Psych. Vorname Nachname' },
-    { key: 'role', label: 'Berufsbezeichnung' }
+    { key: 'role', label: 'Berufsbezeichnung', placeholder: 'z. B. Psychologische Psychotherapeutin' }
   ] },
   { title: 'Adresse', fields: [
-    { key: 'street', label: 'Straße und Hausnummer' },
-    { key: 'city', label: 'PLZ und Ort' }
+    { key: 'street', label: 'Straße und Hausnummer', placeholder: 'Straße Hausnummer' },
+    { key: 'city', label: 'PLZ und Ort', placeholder: 'PLZ Ort' }
   ] },
   { title: 'Kontakt', fields: [
-    { key: 'phone', label: 'Telefon' },
-    { key: 'fax', label: 'Fax (optional)' },
-    { key: 'email', label: 'E-Mail (optional)' }
+    { key: 'phone', label: 'Telefon', placeholder: 'Vorwahl Nummer' },
+    { key: 'fax', label: 'Fax (optional)', placeholder: 'leer lassen, wenn kein Fax' },
+    { key: 'email', label: 'E-Mail (optional)', placeholder: 'name@praxis.de' }
   ] },
   { title: 'Steuer und Abrechnung', fields: [
-    { key: 'taxNo', label: 'Steuernummer' },
-    { key: 'bsnr', label: 'BSNR' },
-    { key: 'lanr', label: 'LANR' }
+    { key: 'taxNo', label: 'Steuernummer', placeholder: 'vom Finanzamt, z. B. 123/456/78901' },
+    { key: 'bsnr', label: 'BSNR', placeholder: 'Betriebsstättennummer (9 Ziffern)' },
+    { key: 'lanr', label: 'LANR', placeholder: 'Arztnummer (9 Ziffern)' }
   ] },
   { title: 'Bankverbindung', fields: [
-    { key: 'accountHolder', label: 'Kontoinhaber (für GiroCode)' },
-    { key: 'bankName', label: 'Bank' },
-    { key: 'iban', label: 'IBAN' },
-    { key: 'bic', label: 'BIC' }
+    { key: 'accountHolder', label: 'Kontoinhaber (für GiroCode)', placeholder: 'Name wie bei der Bank' },
+    { key: 'bankName', label: 'Bank', placeholder: 'Name der Bank' },
+    { key: 'iban', label: 'IBAN', placeholder: 'DE.. .... .... .... .... ..' },
+    { key: 'bic', label: 'BIC', placeholder: '8 oder 11 Zeichen' }
   ] }
 ]
 
@@ -65,6 +65,12 @@ export function Settings(props: { onSaved: () => void }) {
           <button className="primary" onClick={save} disabled={!dirty || ibanBad || bicBad}>Speichern</button>
         </div>
       </div>
+      {!issuer.name.trim() && (
+        <div className="setup-hint" role="note">
+          <b>Willkommen bei GOPilot.</b> Bitte zuerst die Stammdaten Ihrer Praxis ausfüllen. Pflicht ist mindestens der Name.
+          Ohne IBAN erscheint kein GiroCode auf der Rechnung.
+        </div>
+      )}
       <p className="muted">Diese Angaben stehen im Briefkopf, in der Fußzeile und im Zahlungsblock mit GiroCode.</p>
       <div className="settings-grid">
         {groups.map((g) => (

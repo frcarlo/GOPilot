@@ -1,7 +1,13 @@
 import type { CatalogItem, Customer, Issuer, InvoiceLine } from './types'
 import { standardCatalog } from './gop-catalog'
 
-/** Stammdaten aus der Word-Vorlage. */
+/** Leere Stammdaten für eine Neuinstallation: alles füllt die Praxis selbst aus. */
+export const emptyIssuer: Omit<Issuer, 'id'> = {
+  practice: '', name: '', role: '', street: '', city: '', place: '', phone: '', fax: '', email: '',
+  taxNo: '', bsnr: '', lanr: '', bankName: '', accountHolder: '', iban: '', bic: ''
+}
+
+/** Beispiel-Stammdaten (nur für Tests und Demo, anonymisiert). */
 export const seedIssuer: Omit<Issuer, 'id'> = {
   practice: 'Praxis für Psychotherapie',
   name: 'Dipl.-Psych. Max Mustermann',

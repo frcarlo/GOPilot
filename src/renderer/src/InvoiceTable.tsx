@@ -1,3 +1,4 @@
+import { IconCopy } from './Icons'
 import { useEffect, useMemo, useState } from 'react'
 import type { InvoiceSummary } from '../../main/db'
 import { filterInvoices, paginate, type StatusFilter } from '../../core/invoice-list'
@@ -16,6 +17,8 @@ export function InvoiceTable(props: {
   statusLabel: (status: string, kind?: string) => string
   onOpen: (id: number) => void
   onNew: () => void
+  /** Duplizieren (Klonen) als neuer Entwurf */
+  onCopy: (id: number) => void
 }) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
@@ -57,7 +60,7 @@ export function InvoiceTable(props: {
         </div>
       </div>
       <table className="grid inv-table">
-        <thead><tr><th>Nummer</th><th>Datum</th><th>Empfänger</th><th>Status</th><th className="num">Betrag</th></tr></thead>
+        <thead><tr><th>Nummer</th><th>Datum</th><th>Empfänger</th><th>Status</th><th className="num">Betrag</th><th aria-label="Aktionen"></th></tr></thead>
         <tbody>
           {rows.map((s) => (
             <tr key={s.id} className={`clickable${props.currentId === s.id ? ' current' : ''}`} onClick={() => props.onOpen(s.id)}
@@ -67,9 +70,13 @@ export function InvoiceTable(props: {
               <td>{s.customerName.trim() || <span className="muted">Ohne Empfänger</span>}</td>
               <td><span className={`pill ${s.kind === 'storno' ? 'storno' : s.status}`}>{props.statusLabel(s.status, s.kind)}</span></td>
               <td className="num">{formatEur(s.totalCents)}</td>
+              <td className="row-act">
+                <button className="link" title="Duplizieren: neuer Entwurf mit gleichem Empfänger und Positionen" aria-label={`${s.number} duplizieren`}
+                  onClick={(e) => { e.stopPropagation(); props.onCopy(s.id) }} onKeyDown={(e) => e.stopPropagation()}><IconCopy /></button>
+              </td>
             </tr>
           ))}
-          {rows.length === 0 && <tr><td colSpan={5} className="empty">Keine Rechnung gefunden.</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={6} className="empty">Keine Rechnung gefunden.</td></tr>}
         </tbody>
       </table>
     </div>

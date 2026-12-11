@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Invoice } from '../../core/types'
 import { ACCENT_PRESETS } from '../../core/color'
 import { FONTS, TEXT_PLACEHOLDERS, type Design, type FontChoice, type InvoiceDesign } from '../../core/design'
-import { TEXT_FIELDS } from './Design'
+import { TEXT_FIELDS, sizeOptions } from './Design'
 
 /** Gestaltung nur für diese Rechnung. Leere Felder = Standard aus der Rubrik Gestaltung. */
 export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean; accent: string | null; onChange: (d: InvoiceDesign) => void }) {
@@ -18,7 +18,7 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
   const frozen = o.frozen
   const eff = frozen ?? base
   const set = (p: Partial<InvoiceDesign>) => props.onChange({ ...o, ...p })
-  const count = (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0)
+  const count = (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0)
     + Object.keys(o.columns ?? {}).length + Object.keys(o.texts ?? {}).length
   const dis = !props.editable
   const col = (k: keyof Design['columns']) => o.columns?.[k] ?? eff.columns[k]
@@ -46,6 +46,18 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
             <select value={o.font ?? ''} disabled={dis} onChange={(e) => set({ font: (e.target.value || undefined) as FontChoice | undefined })}>
               <option value="">Standard ({FONTS[base.font].label})</option>
               {(Object.keys(FONTS) as FontChoice[]).map((f) => <option key={f} value={f}>{FONTS[f].label}</option>)}
+            </select>
+          </label>
+          <label>Überschrift „Rechnung“
+            <select value={o.titleSize ?? ''} disabled={dis} onChange={(e) => set({ titleSize: e.target.value ? Number(e.target.value) : undefined })}>
+              <option value="">Standard ({String(eff.titleSize).replace('.', ',')} pt)</option>
+              {sizeOptions(o.titleSize)}
+            </select>
+          </label>
+          <label>Praxisname
+            <select value={o.practiceSize ?? ''} disabled={dis} onChange={(e) => set({ practiceSize: e.target.value ? Number(e.target.value) : undefined })}>
+              <option value="">Standard ({String(eff.practiceSize).replace('.', ',')} pt)</option>
+              {sizeOptions(o.practiceSize)}
             </select>
           </label>
         </div>

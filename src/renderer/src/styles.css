@@ -275,3 +275,30 @@ p.ok { color: var(--ok); }
 .inv-design .fgrid.two { grid-template-columns: 1fr 1fr; }
 .inv-design .checks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .inv-design textarea { width: 100%; resize: vertical; font: inherit; }
+
+/* Erster Start: Hinweis auf fehlende Stammdaten und leere Rechnungsliste */
+.setup-hint { margin: 10px 0 14px; padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); border-left: 4px solid var(--accent); line-height: 1.5; }
+.editor .setup-hint { margin: 0 0 12px; }
+.empty-start { max-width: 520px; margin: 12vh auto 0; text-align: center; }
+.empty-start h2 { margin-bottom: 8px; }
+.empty-start .primary { margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; }
+td.row-act { width: 1%; text-align: right; }
+td.row-act button.link { opacity: .55; display: inline-flex; padding: 4px; }
+tr:hover td.row-act button.link, td.row-act button.link:focus-visible { opacity: 1; color: var(--accent); }
+
+/* Über GOPilot */
+.version-link { margin-top: 8px; align-self: center; font-size: 12px; color: var(--faint); }
+.version-link:hover { color: var(--accent); }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(10, 16, 16, .45); display: grid; place-items: center; z-index: 50; }
+.modal { background: var(--bg); color: var(--ink); border-radius: 12px; box-shadow: var(--shadow); padding: 22px 26px; width: min(460px, 92vw); }
+.about-head { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+.about-head h2 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+.about-head h2 span { color: var(--accent); }
+.about-ver { color: var(--muted); font-variant-numeric: tabular-nums; }
+.about-tech { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12px; color: var(--muted); margin: 12px 0; }
+.about-tech dt { font-weight: 600; }
+.about-tech dd { margin: 0; }
+.about-tech .path { word-break: break-all; }
+.modal .small { font-size: 12px; }
+.about-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
+.modal a { color: var(--accent); }

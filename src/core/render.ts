@@ -27,7 +27,7 @@ export function pageFooterCss(i: Invoice['issuer'], footer: Design['footer'] = D
   const contact = [i.phone && `Tel. ${i.phone}`, i.fax && `Fax ${i.fax}`].filter(Boolean).join(' · ')
   const parts: string[][] = []
   if (footer.practice) parts.push([i.practice, i.name, `${i.street}, ${i.city}`])
-  if (footer.contact || footer.bank) parts.push([...(footer.contact && contact ? [contact] : []), ...(footer.bank ? [i.bankName, `IBAN ${i.iban}`] : [])])
+  if (footer.contact || footer.bank) parts.push([...(footer.contact && contact ? [contact] : []), ...(footer.bank && i.iban.trim() ? [i.bankName, `IBAN ${i.iban}`].filter(Boolean) : [])])
   if (footer.tax) parts.push([`Steuernr. ${i.taxNo}`, `BSNR ${i.bsnr} · LANR ${i.lanr}`])
   const page = footer.pageNumbers ? " 'Seite ' counter(page) ' von ' counter(pages)" : ''
   if (!parts.length && !page) return ''
@@ -72,14 +72,14 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
   )
   const remittance = `Rechnung ${invoice.number}`
   const isStorno = invoice.kind === 'storno' || totals.totalCents <= 0
-  const qrSvg = isStorno || !design.girocode ? '' : await QRCode.toString(
+  const qrSvg = isStorno || !design.girocode || !issuer.iban.trim() ? '' : await QRCode.toString(
     epcPayload({ bic: issuer.bic, name: issuer.accountHolder, iban: issuer.iban, amountCents: totals.totalCents, remittance }),
     { type: 'svg', errorCorrectionLevel: 'M', margin: 0, color: { dark: '#1d2b2c', light: '#ffffff00' } }
   )
   const template = hb.compile(layout.template, { strict: false })
   const family = FONTS[design.font].family
   const pal = opts.accent ? accentPalette(opts.accent).pdf : null
-  const vars2 = `--font:'${family}';--base-size:${design.fontSize}pt;--addr-x:${design.addressOffset.x}mm;--addr-y:${design.addressOffset.y}mm;` + (pal ? `--accent:${pal.accent};--tint:${pal.tint};` : '')
+  const vars2 = `--font:'${family}';--base-size:${design.fontSize}pt;--addr-x:${design.addressOffset.x}mm;--title-size:${design.titleSize}pt;--practice-size:${design.practiceSize}pt;--addr-y:${design.addressOffset.y}mm;` + (pal ? `--accent:${pal.accent};--tint:${pal.tint};` : '')
   return template({
     css: `${layout.fontFaces?.[family] ?? ''}${layout.css}\n:root{${vars2}}`,
     pageCss: pageFooterCss(issuer, design.footer, family),

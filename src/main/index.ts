@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron'
 import type { ServicePackage } from '../core/packages'
 import appIcon from '../../resources/icon.png?asset'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -103,10 +103,31 @@ function openRepo(key: Buffer): void {
     if (plain && !existsSync(backup)) { probe.backupTo(backup); madeBackup = true }
     probe.close()
   }
-  repo = new Repo(dbPath, key)
+  // GOPILOT_DEMO/GOPILOT_SMOKE: neue Datenbank mit Beispieldaten (nur Entwicklung/Tests).
+  repo = new Repo(dbPath, key, { demo: !!(process.env.GOPILOT_DEMO || process.env.GOPILOT_SMOKE) })
   try { encryptOldArchive() } catch (e) { console.error('Archiv:', e) }
   // Umstellung geprüft (siehe Repo.encryptExisting): Klartext-Sicherung wieder entfernen.
   if (madeBackup && existsSync(backup)) unlinkSync(backup)
+}
+
+const REPO_URL = 'https://github.com/frcarlo/GOPilot'
+
+/** Menü mit Standardrollen und eigenem „Hilfe“-Menü (Über GOPilot, Releases). */
+function buildMenu(): void {
+  const about = () => win?.webContents.send('app:about')
+  const mac = process.platform === 'darwin'
+  const template: MenuItemConstructorOptions[] = [
+    ...(mac ? [{ label: 'GOPilot', submenu: [{ label: 'Über GOPilot', click: about }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] } as MenuItemConstructorOptions] : []),
+    { role: 'fileMenu', label: 'Datei' },
+    { role: 'editMenu', label: 'Bearbeiten' },
+    { role: 'viewMenu', label: 'Ansicht' },
+    { role: 'windowMenu', label: 'Fenster' },
+    { label: 'Hilfe', role: 'help', submenu: [
+      { label: 'Über GOPilot', click: about },
+      { label: 'Neue Versionen auf GitHub', click: () => void shell.openExternal(`${REPO_URL}/releases`) }
+    ] }
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 function createWindow(): void {
@@ -163,11 +184,15 @@ function registerIpc(): void {
     const customerId = R().createCustomer({ salutation: 'Frau', firstName: '', lastName: '', street: '', city: '', diagnosis: '' })
     return R().createInvoice({ date: today, issuerId: src.issuer.id, customerId, diagnosis: '', lines: [], layoutId: src.layoutId })
   })
+  ipcMain.handle('app:info', () => ({
+    version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
+    node: process.versions.node, platform: `${process.platform} ${process.arch}`, repo: REPO_URL, dataDir: app.getPath('userData')
+  }))
   ipcMain.handle('issuer:get', () => R().getIssuer())
   ipcMain.handle('issuer:save', (_e, i: Issuer) => {
     if (!i.name.trim()) throw new Error('Name ist Pflicht')
-    if (!isValidIban(i.iban)) throw new Error('Die IBAN ist ungültig (Prüfziffer stimmt nicht)')
-    if (!isValidBic(i.bic)) throw new Error('Der BIC ist ungültig (8 oder 11 Zeichen)')
+    if (i.iban.trim() && !isValidIban(i.iban)) throw new Error('Die IBAN ist ungültig (Prüfziffer stimmt nicht)')
+    if (i.bic.trim() && !isValidBic(i.bic)) throw new Error('Der BIC ist ungültig (8 oder 11 Zeichen)')
     R().updateIssuer({ ...i, iban: formatIban(i.iban), bic: i.bic.trim().toUpperCase() })
     return R().getIssuer()
   })
@@ -292,6 +317,7 @@ void app.whenReady().then(() => {
   const key = keys.open()
   if (key) openRepo(key) // sonst: Sperrbildschirm, Entsperren über security:unlock
   registerIpc()
+  buildMenu()
   createWindow()
   if (process.env.GOPILOT_THEME === 'dark') nativeTheme.themeSource = 'dark'
   if (process.env.GOPILOT_SMOKE) void smokeTest(process.env.GOPILOT_SMOKE)

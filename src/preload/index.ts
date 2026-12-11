@@ -46,6 +46,9 @@ const api = {
   renderHtml: (inv: Invoice): Promise<string> => ipcRenderer.invoke('render:html', inv),
   savePdf: (inv: Invoice): Promise<string | null> => ipcRenderer.invoke('pdf:save', inv),
   openPath: (p: string): Promise<string> => ipcRenderer.invoke('shell:open', p),
+  appInfo: (): Promise<{ version: string; electron: string; chrome: string; node: string; platform: string; repo: string; dataDir: string }> => ipcRenderer.invoke('app:info'),
+  /** Menü Hilfe › Über GOPilot */
+  onAbout: (cb: () => void): (() => void) => { const h = () => cb(); ipcRenderer.on('app:about', h); return () => { ipcRenderer.removeListener('app:about', h) } },
   setTheme: (mode: 'system' | 'light' | 'dark'): Promise<void> => ipcRenderer.invoke('theme:set', mode)
 }
 

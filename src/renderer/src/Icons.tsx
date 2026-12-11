@@ -9,6 +9,7 @@ export const IconPlus = () => <svg {...P} width={16} height={16}><path d="M12 5v
 export const IconPdf = () => <svg {...P} width={16} height={16}><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
 export const IconTrash = () => <svg {...P} width={15} height={15}><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" /></svg>
 export const IconCheck = () => <svg {...P} width={16} height={16}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+export const IconCopy = () => <svg {...P} width={16} height={16}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
 export const IconArchive = () => <svg {...P} width={16} height={16}><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v11h14V8M10 12h4" /></svg>
 
 /** App-Logo (wie build/icon.svg), für die Seitenleiste. */
