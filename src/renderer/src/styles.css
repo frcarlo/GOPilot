@@ -355,3 +355,21 @@ main { animation: page-in .18s cubic-bezier(.2, .7, .3, 1); }
 .design-preview p.preview-note { padding: 8px 12px; margin: 0; font-size: 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
 
 .ac-list { overflow: auto; }
+
+/* Katalog: Suche, Bearbeiten-Dialog, Rückmeldung */
+.cat-tools { justify-content: space-between; margin: 6px 0 10px; }
+.cat-filter { width: min(360px, 60%); }
+.grid tr.editing { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.grid tr.flash { animation: row-flash 2.2s ease-out; }
+@keyframes row-flash { 0%, 40% { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); } 100% { background: transparent; box-shadow: none; } }
+.modal.cat-dialog { width: min(620px, 94vw); }
+.cat-dialog h2 { margin: 0 0 14px; font-size: 18px; }
+.cat-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 14px; }
+.cat-form label { display: grid; gap: 5px; font-size: 12.5px; color: var(--muted); }
+.cat-form label.wide { grid-column: 1 / -1; }
+.cat-form textarea { resize: vertical; font: inherit; font-size: 14px; color: var(--ink); padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--field); }
+.cat-form textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); }
+.cat-dialog .err { color: var(--err); font-size: 13px; margin: 10px 0 0; }
+.modal-actions { display: flex; gap: 8px; align-items: center; margin-top: 18px; }
+.modal-actions .spacer { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .grid tr.flash { animation: none; background: var(--accent-soft); } }
