@@ -334,19 +334,19 @@ export function App() {
       </aside>
 
       {tab === 'security' ? (
-        <main className="single"><Security /></main>
+        <main key="security" className="single"><Security /></main>
       ) : tab === 'design' ? (
-        <main className="single design-main"><Design accent={accent} onAccent={setAccent} invoice={inv} /></main>
+        <main key="design" className="single design-main"><Design accent={accent} onAccent={setAccent} invoice={inv} /></main>
       ) : tab === 'settings' ? (
-        <main className="single"><Settings onSaved={() => { void checkSetup(); if (inv && !dirty) void open(inv.id, true) }} /></main>
+        <main key="settings" className="single"><Settings onSaved={() => { void checkSetup(); if (inv && !dirty) void open(inv.id, true) }} /></main>
       ) : tab === 'catalog' ? (
-        <main className="single"><Catalog items={catalog} reload={reloadCatalog} packages={packages} onPackages={setPackages} /></main>
+        <main key="catalog" className="single"><Catalog items={catalog} reload={reloadCatalog} packages={packages} onPackages={setPackages} /></main>
       ) : showAll ? (
-        <main className="single">
+        <main key="all" className="single">
           <InvoiceTable list={list} currentId={inv?.id} statusLabel={statusLabel} onOpen={(id) => void open(id, inv?.id === id)} onNew={newInvoice} onCopy={(id) => void copyInvoice(id)} />
         </main>
       ) : inv ? (
-        <main className={designOpen ? 'design-mode' : undefined}>
+        <main key={`inv-${inv.id}`} className={designOpen ? 'design-mode' : undefined}>
           <section className="editor">
             <header className="toolbar">
               <div className="title">
@@ -512,7 +512,7 @@ export function App() {
           )}
         </main>
       ) : loaded ? (
-        <main className="single">
+        <main key="empty" className="single">
           <div className="empty-start">
             <h2>Noch keine Rechnung</h2>
             {needsSetup
@@ -522,7 +522,7 @@ export function App() {
           </div>
         </main>
       ) : (
-        <main className="single"><p>Lade …</p></main>
+        <main key="loading" className="single"><p>Lade …</p></main>
       )}
 
       {aboutOpen && <About onClose={() => setAboutOpen(false)} />}
