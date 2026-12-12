@@ -401,17 +401,22 @@ export class Repo {
   }
 
   /**
-   * Löscht einen Entwurf endgültig. Abgeschlossene Rechnungen sind aufbewahrungspflichtig und bleiben erhalten.
+   * Löscht eine Rechnung endgültig, auch abgeschlossene (dann nur mit allowFinal, weil
+   * dafür die gesetzliche Aufbewahrungspflicht gilt; die App fragt vorher deutlich nach).
    * War es die zuletzt vergebene Nummer, wird sie wieder frei, damit keine Lücke entsteht.
-   * Liefert die Nummer und ob sie wieder frei ist.
+   * Wird eine Stornorechnung gelöscht, gilt die ursprüngliche Rechnung wieder als offen.
+   * Liefert die Nummer, ob sie wieder frei ist, und den Pfad des archivierten PDFs.
    */
-  deleteDraft(id: number): { number: string; numberFreed: boolean } {
-    const r = this.db.prepare('SELECT number, date, status, customer_id FROM invoice WHERE id = ?').get(id) as Row | undefined
+  deleteInvoice(id: number, opts: { allowFinal?: boolean } = {}): { number: string; numberFreed: boolean; pdfPath?: string } {
+    const r = this.db.prepare('SELECT number, date, status, kind, ref_number, pdf_path, customer_id FROM invoice WHERE id = ?').get(id) as Row | undefined
     if (!r) throw new Error(`Rechnung ${id} nicht gefunden`)
-    if (r.status !== 'draft') throw new Error('Nur Entwürfe können gelöscht werden. Abgeschlossene Rechnungen bitte stornieren oder archivieren.')
+    if (r.status !== 'draft' && !opts.allowFinal) throw new Error('Abgeschlossene Rechnungen sind aufbewahrungspflichtig. Löschen bitte ausdrücklich bestätigen.')
     return this.tx(() => {
       this.db.prepare('DELETE FROM invoice_line WHERE invoice_id = ?').run(id)
       this.db.prepare('DELETE FROM invoice WHERE id = ?').run(id)
+      if (r.kind === 'storno' && r.ref_number) {
+        this.db.prepare("UPDATE invoice SET status='final', ref_number=NULL WHERE number=? AND status='cancelled' AND ref_number=?").run(r.ref_number as string, r.number as string)
+      }
       const used = this.db.prepare('SELECT 1 FROM invoice WHERE customer_id = ?').get(r.customer_id as number)
       if (!used) this.db.prepare('DELETE FROM customer WHERE id = ?').run(r.customer_id as number)
       const pattern = this.setting('number_pattern', '{n}-{yyyy}')
@@ -420,7 +425,7 @@ export class Repo {
       const date = r.date as string
       const last = counter > 0 && date.slice(0, 4) === year && formatInvoiceNumber(pattern, counter, date) === r.number
       if (last) this.setSetting('number_counter', String(counter - 1))
-      return { number: r.number as string, numberFreed: last }
+      return { number: r.number as string, numberFreed: last, pdfPath: (r.pdf_path as string) ?? undefined }
     })
   }
 

@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import type { CatalogItem } from '../../core/types'
 import { searchCatalog } from '../../core/catalog'
 
@@ -6,18 +7,28 @@ import { searchCatalog } from '../../core/catalog'
 export function GopInput(props: { value: string; catalog: CatalogItem[]; disabled?: boolean; onPick: (item: CatalogItem) => void; onChange: (code: string) => void; placeholder?: string; label?: string; title?: string; className?: string; limit?: number }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
-  const [up, setUp] = useState(false)
-  // Liste nach oben öffnen, wenn unten (z. B. über der Summenleiste) kein Platz ist.
-  const openList = () => {
+  const [pos, setPos] = useState<CSSProperties>({})
+  // Die Liste liegt per Portal über allem (position: fixed), damit kein Kasten mit
+  // overflow sie abschneidet. Nach oben öffnen, wenn unten kein Platz ist.
+  const place = () => {
     const el = ref.current
-    if (el) {
-      const r = el.getBoundingClientRect()
-      const scroller = el.closest('.scroll') ?? document.documentElement
-      const bottom = scroller === document.documentElement ? window.innerHeight : scroller.getBoundingClientRect().bottom
-      setUp(bottom - r.bottom < 280 && r.top > 300)
-    }
-    setOpen(true)
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const width = Math.min(440, window.innerWidth - 16)
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8))
+    const below = window.innerHeight - r.bottom
+    const up = below < 240 && r.top > below
+    const maxHeight = Math.max(120, Math.min(320, (up ? r.top : below) - 12))
+    setPos(up ? { left, width, maxHeight, bottom: window.innerHeight - r.top + 4 } : { left, width, maxHeight, top: r.bottom + 4 })
   }
+  const openList = () => { place(); setOpen(true) }
+  useEffect(() => {
+    if (!open) return
+    const onMove = () => place()
+    window.addEventListener('scroll', onMove, true)
+    window.addEventListener('resize', onMove)
+    return () => { window.removeEventListener('scroll', onMove, true); window.removeEventListener('resize', onMove) }
+  }, [open])
   const ref = useRef<HTMLInputElement>(null)
   const hits = useMemo(() => searchCatalog(props.catalog, props.value, props.limit ?? 8), [props.catalog, props.value, props.limit])
 
@@ -47,8 +58,8 @@ export function GopInput(props: { value: string; catalog: CatalogItem[]; disable
           else if (e.key === 'Escape') setOpen(false)
         }}
       />
-      {open && !props.disabled && hits.length > 0 && (
-        <ul className={`ac-list${up ? ' up' : ''}`}>
+      {open && !props.disabled && hits.length > 0 && createPortal(
+        <ul className="ac-list" style={pos}>
           {hits.map((h, i) => (
             <li key={h.id} className={i === active ? 'active' : ''} onMouseDown={(e) => { e.preventDefault(); pick(h) }}>
               <b>{h.code}</b>
@@ -56,7 +67,8 @@ export function GopInput(props: { value: string; catalog: CatalogItem[]; disable
               <small>{h.points != null ? `${h.points} Pkt.` : h.fixedCents != null ? `${(h.fixedCents / 100).toFixed(2).replace('.', ',')} €` : ''}</small>
             </li>
           ))}
-        </ul>
+        </ul>,
+        document.body
       )}
     </div>
   )

@@ -13,7 +13,7 @@ const api = {
   finalizeInvoice: (id: number): Promise<Invoice> => ipcRenderer.invoke('invoice:finalize', id),
   setPaid: (id: number, paid: boolean): Promise<Invoice> => ipcRenderer.invoke('invoice:paid', id, paid),
   cancelInvoice: (id: number): Promise<number> => ipcRenderer.invoke('invoice:cancel', id),
-  deleteInvoice: (id: number): Promise<{ number: string; numberFreed: boolean }> => ipcRenderer.invoke('invoice:delete', id),
+  deleteInvoice: (id: number, allowFinal = false): Promise<{ number: string; numberFreed: boolean }> => ipcRenderer.invoke('invoice:delete', id, allowFinal),
   archiveInvoice: (id: number, archived: boolean): Promise<Invoice> => ipcRenderer.invoke('invoice:archive', id, archived),
   copyInvoice: (id: number): Promise<number> => ipcRenderer.invoke('invoice:copy', id),
   openPdf: (id: number): Promise<string> => ipcRenderer.invoke('pdf:open', id),

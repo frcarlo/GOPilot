@@ -161,7 +161,7 @@ table.lines { width: 100%; min-width: 680px; border-collapse: collapse; table-la
 
 /* Autocomplete */
 .ac { position: relative; }
-.ac-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: 440px; list-style: none; margin: 0; padding: 4px; background: var(--field); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow); }
+.ac-list { position: fixed; z-index: 1000; list-style: none; margin: 0; padding: 4px; background: var(--field); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: var(--shadow); }
 .ac-list li { display: grid; grid-template-columns: 48px 1fr auto; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
 .ac-list li.active, .ac-list li:hover { background: var(--accent-soft); }
 .ac-list small { color: var(--muted); }
@@ -354,5 +354,4 @@ main { animation: page-in .18s cubic-bezier(.2, .7, .3, 1); }
 .design-preview iframe { flex: 1; height: auto; min-height: 0; }
 .design-preview p.preview-note { padding: 8px 12px; margin: 0; font-size: 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
 
-.ac-list.up { top: auto; bottom: calc(100% + 4px); }
-.ac-list { max-height: 320px; overflow: auto; }
+.ac-list { overflow: auto; }

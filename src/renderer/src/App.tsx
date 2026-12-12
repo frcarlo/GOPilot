@@ -228,17 +228,27 @@ export function App() {
     await open(id, true)
     notify(true, `Dupliziert als neuer Entwurf ${l.find((r) => r.id === id)?.number ?? ''}`.trim())
   })
-  const deleteDraft = () => run(async () => {
-    if (!inv || inv.status !== 'draft') return
-    if (!window.confirm(`Entwurf ${inv.number} löschen?\n\nDer Entwurf wird endgültig entfernt. Das lässt sich nicht rückgängig machen.`)) return
-    const res = await window.api.deleteInvoice(inv.id)
+  const deleteInvoice = () => run(async () => {
+    if (!inv) return
+    const draft = inv.status === 'draft'
+    const what = draft ? `Entwurf ${inv.number}` : inv.kind === 'storno' ? `Stornorechnung ${inv.number}` : `Rechnung ${inv.number}`
+    const msg = draft
+      ? `${what} löschen?\n\nDer Entwurf wird endgültig entfernt. Das lässt sich nicht rückgängig machen.`
+      : `${what} endgültig löschen?\n\nACHTUNG: Abgeschlossene Rechnungen unterliegen der gesetzlichen Aufbewahrungspflicht (in der Regel 10 Jahre nach § 147 AO). ` +
+        `Lösche sie nur, wenn sie versehentlich erstellt wurde oder du sie anderweitig aufbewahrst.\n\n` +
+        `Die Rechnung und ihr archiviertes PDF werden entfernt.` +
+        (inv.kind === 'storno' ? ` Die stornierte Rechnung ${inv.refNumber ?? ''} gilt danach wieder als offen.` : '') +
+        `\nDas lässt sich nicht rückgängig machen.`
+    if (!window.confirm(msg)) return
+    const res = await window.api.deleteInvoice(inv.id, !draft)
     setDirty(false)
     setInv(null)
     const l = await reloadList()
     const next = l.find((r) => !r.archived)
     if (next) await open(next.id, true)
     else { const id = await window.api.newInvoice(); await reloadList(); await open(id, true) }
-    notify(true, res.numberFreed ? `Entwurf ${res.number} gelöscht. Die Nummer wird wieder vergeben.` : `Entwurf ${res.number} gelöscht.`)
+    const name = draft ? 'Entwurf' : 'Rechnung'
+    notify(true, res.numberFreed ? `${name} ${res.number} gelöscht. Die Nummer wird wieder vergeben.` : `${name} ${res.number} gelöscht.`)
   })
   const toggleArchived = () => run(async () => {
     if (!inv || inv.status === 'draft') return
@@ -373,7 +383,7 @@ export function App() {
                     <button onClick={save} disabled={!dirty || !!numberErr} title="Speichern (Strg+S)">Speichern</button>
                     <button onClick={pdf} disabled={inv.lines.length === 0} title="Vorschau-PDF speichern (Entwurf)"><IconPdf />PDF</button>
                     <button onClick={() => copyInvoice()} title="Klonen: neuer Entwurf mit gleichem Empfänger und Positionen"><IconCopy />Duplizieren</button>
-                    <button className="danger-ghost" onClick={deleteDraft} title="Entwurf endgültig löschen"><IconTrash />Löschen</button>
+                    <button className="danger-ghost" onClick={deleteInvoice} title="Entwurf endgültig löschen"><IconTrash />Löschen</button>
                     <button className="primary" onClick={finalize} disabled={inv.lines.length === 0}><IconCheck />Abschließen</button>
                   </>
                 ) : (
@@ -384,6 +394,7 @@ export function App() {
                       <button onClick={togglePaid} title="Zahlungseingang vermerken"><IconCheck />Bezahlt</button>
                     )}
                     <button onClick={toggleArchived} title={inv.archived ? 'Wieder in der Übersicht anzeigen' : 'Aus der Übersicht ausblenden, bleibt aufbewahrt'}><IconArchive />{inv.archived ? 'Zurückholen' : 'Archivieren'}</button>
+                    <button className="danger-ghost" onClick={deleteInvoice} title="Rechnung endgültig löschen (Aufbewahrungspflicht beachten)"><IconTrash />Löschen</button>
                     <button className="primary" onClick={openPdf}><IconPdf />PDF öffnen</button>
                   </>
                 )}

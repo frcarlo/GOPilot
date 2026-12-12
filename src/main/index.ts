@@ -166,7 +166,12 @@ function registerIpc(): void {
     await archivePdf(sid)
     return sid
   })
-  ipcMain.handle('invoice:delete', (_e, id: number) => R().deleteDraft(id))
+  ipcMain.handle('invoice:delete', (_e, id: number, allowFinal = false) => {
+    const { pdfPath, ...res } = R().deleteInvoice(id, { allowFinal })
+    // Das archivierte PDF gehört zur Rechnung und wird mit gelöscht.
+    if (pdfPath && existsSync(pdfPath)) { try { unlinkSync(pdfPath) } catch { /* Datei bleibt liegen */ } }
+    return res
+  })
   ipcMain.handle('invoice:archive', (_e, id: number, archived: boolean) => R().setArchived(id, archived))
   ipcMain.handle('invoice:copy', (_e, id: number) => R().copy(id, today()))
   ipcMain.handle('pdf:open', async (_e, id: number) => {

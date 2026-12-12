@@ -206,16 +206,31 @@ describe('Löschen und Archivieren', () => {
     const a = mk() // 3-2026
     const b = mk() // 4-2026
     const custB = repo.getInvoice(b).customer.id
-    expect(repo.deleteDraft(b)).toEqual({ number: '4-2026', numberFreed: true })
+    expect(repo.deleteInvoice(b)).toEqual({ number: '4-2026', numberFreed: true })
     expect(() => repo.getInvoice(b)).toThrow()
     expect(repo.db.prepare('SELECT 1 FROM customer WHERE id = ?').get(custB)).toBeUndefined()
     expect(repo.getInvoice(mk()).number).toBe('4-2026')
     // Entwurf mitten drin: Nummer bleibt verbraucht
-    expect(repo.deleteDraft(a)).toEqual({ number: '3-2026', numberFreed: false })
+    expect(repo.deleteInvoice(a)).toEqual({ number: '3-2026', numberFreed: false })
     expect(repo.getInvoice(mk()).number).toBe('5-2026')
-    // Abgeschlossene Rechnung lässt sich nicht löschen
+    // Abgeschlossene Rechnung nur mit ausdrücklicher Bestätigung
     repo.finalize(seed.id)
-    expect(() => repo.deleteDraft(seed.id)).toThrow(/Nur Entwürfe/)
+    expect(() => repo.deleteInvoice(seed.id)).toThrow(/aufbewahrungspflichtig/)
+    repo.close()
+  })
+  it('löscht abgeschlossene Rechnungen und Stornos nach Bestätigung', () => {
+    const repo = new Repo(':memory:', undefined, { demo: true })
+    const id = repo.listInvoices()[0].id
+    repo.finalize(id)
+    const sid = repo.cancel(id, '2026-12-12')
+    expect(repo.getInvoice(id).status).toBe('cancelled')
+    // Storno löschen: Original ist wieder offen
+    repo.deleteInvoice(sid, { allowFinal: true })
+    expect(() => repo.getInvoice(sid)).toThrow()
+    expect(repo.getInvoice(id).status).toBe('final')
+    expect(repo.getInvoice(id).refNumber).toBeUndefined()
+    const res = repo.deleteInvoice(id, { allowFinal: true })
+    expect(() => repo.getInvoice(id)).toThrow()
     repo.close()
   })
   it('archiviert abgeschlossene Rechnungen und holt sie zurück', () => {
