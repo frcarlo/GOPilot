@@ -4,8 +4,15 @@ import { ACCENT_PRESETS } from '../../core/color'
 import { FONTS, TEXT_PLACEHOLDERS, type Design, type FontChoice, type InvoiceDesign } from '../../core/design'
 import { TEXT_FIELDS, sizeOptions } from './Design'
 
-/** Gestaltung nur für diese Rechnung. Leere Felder = Standard aus der Rubrik Gestaltung. */
-export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean; accent: string | null; onChange: (d: InvoiceDesign) => void }) {
+/** Anzahl der Abweichungen vom Standard (für Knopf und Kopfzeile). */
+export function designCount(o: InvoiceDesign | undefined): number {
+  if (!o) return 0
+  return (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0) + (typeof o.showPeriod === 'boolean' ? 1 : 0)
+    + Object.keys(o.columns ?? {}).length + Object.keys(o.texts ?? {}).length
+}
+
+/** Gestaltung nur für diese Rechnung, als Seitenleiste rechts. Leere Felder = Standard aus der Rubrik Gestaltung. */
+export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean; accent: string | null; onChange: (d: InvoiceDesign) => void; onClose: () => void }) {
   const [base, setBase] = useState<Design | null>(null)
   const [defaults, setDefaults] = useState<Record<string, string>>({})
   useEffect(() => {
@@ -18,8 +25,7 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
   const frozen = o.frozen
   const eff = frozen ?? base
   const set = (p: Partial<InvoiceDesign>) => props.onChange({ ...o, ...p })
-  const count = (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0)
-    + Object.keys(o.columns ?? {}).length + Object.keys(o.texts ?? {}).length
+  const count = designCount(o)
   const dis = !props.editable
   const col = (k: keyof Design['columns']) => o.columns?.[k] ?? eff.columns[k]
   const setCol = (k: keyof Design['columns'], v: boolean) => {
@@ -29,11 +35,14 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
   }
 
   return (
-    <details className="inv-design">
-      <summary>
-        Gestaltung dieser Rechnung
-        <span className="muted"> · {frozen ? 'beim Abschließen eingefroren' : count ? `${count} ${count === 1 ? 'Abweichung' : 'Abweichungen'} vom Standard` : 'wie Standard'}</span>
-      </summary>
+    <div className="inv-design">
+      <header className="inv-design-head">
+        <div>
+          <h2>Gestaltung dieser Rechnung</h2>
+          <span className="muted">{frozen ? 'Beim Abschließen eingefroren' : count ? `${count} ${count === 1 ? 'Abweichung' : 'Abweichungen'} vom Standard` : 'Wie Standard'}</span>
+        </div>
+        <button className="link close" onClick={props.onClose} title="Schließen" aria-label="Gestaltung schließen">✕</button>
+      </header>
       <div className="inv-design-body">
         <div className="fgrid two">
           <label>Farbe
@@ -67,6 +76,8 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
           <label className="check"><input type="checkbox" disabled={dis} checked={col('factor')} onChange={(e) => setCol('factor', e.target.checked)} />Spalte Faktor</label>
           <label className="check"><input type="checkbox" disabled={dis} checked={o.girocode ?? eff.girocode}
             onChange={(e) => set({ girocode: e.target.checked === base.girocode ? undefined : e.target.checked })} />GiroCode</label>
+          <label className="check"><input type="checkbox" disabled={dis} checked={o.showPeriod ?? eff.showPeriod}
+            onChange={(e) => set({ showPeriod: e.target.checked === base.showPeriod ? undefined : e.target.checked })} />Zeitraum</label>
         </div>
         {TEXT_FIELDS.map((f) => {
           const std = base.texts[f.key] ?? defaults[f.key] ?? ''
@@ -81,9 +92,9 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
             </label>
           )
         })}
-        <small className="muted">Leer = Text aus der Rubrik Gestaltung (grau angezeigt). Platzhalter: {TEXT_PLACEHOLDERS.map((p) => `{${p.key}}`).join(' ')}</small>
+        <small className="muted">Leer = Text aus der Rubrik Gestaltung (grau angezeigt). Platzhalter: {TEXT_PLACEHOLDERS.map((p) => `{{${p.key}}}`).join(' ')}</small>
         {props.editable && count > 0 && <div><button className="link" onClick={() => props.onChange({})}>Alles auf Standard zurücksetzen</button></div>}
       </div>
-    </details>
+    </div>
   )
 }

@@ -26,7 +26,7 @@
     <div class="info">
       <div><span>Rechnungsnr.</span><b>{{invoice.number}}</b></div>
       <div><span>Rechnungsdatum</span>{{date invoice.date}}</div>
-      <div><span>Zeitraum</span>{{date totals.periodFrom}} – {{date totals.periodTo}}</div>
+      {{#if design.showPeriod}}<div><span>Zeitraum</span>{{date totals.periodFrom}} – {{date totals.periodTo}}</div>{{/if}}
       {{#if isStorno}}<div class="due"><span>Storno zu</span>{{invoice.refNumber}}</div>{{else}}<div class="due"><span>Fällig am</span>{{date totals.dueDate}}</div>{{/if}}
     </div>
   </div>

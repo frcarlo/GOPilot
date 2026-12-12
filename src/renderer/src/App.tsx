@@ -9,7 +9,7 @@ import { GopInput } from './GopInput'
 import { AddMenu } from './AddMenu'
 import { validateInvoiceNumber } from '../../core/numbering'
 import { TaxPicker } from './TaxPicker'
-import { InvoiceDesignPanel } from './InvoiceDesignPanel'
+import { InvoiceDesignPanel, designCount } from './InvoiceDesignPanel'
 import { packageLines, type ServicePackage } from '../../core/packages'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
@@ -33,12 +33,33 @@ const statusLabel = (status: string, kind?: string) => (kind === 'storno' ? 'Sto
 
 const EMPTY_PREVIEW = `<!DOCTYPE html><html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;color:#5d6b6c;background:#e9eded"><div style="text-align:center;max-width:280px"><div style="font-size:32px;margin-bottom:8px">📄</div>Noch keine Positionen.<br>Füge links eine Position oder Sitzung hinzu, dann erscheint hier die Rechnung.</div></body></html>`
 
+/** Breite der Gestaltungs-Seitenleiste: mindestens 300 px, höchstens so viel, dass Formular (600) und Vorschau (240) neben Navigation (232) Platz behalten. */
+const clampPanel = (w: number) => Math.round(Math.min(Math.max(300, w), Math.max(300, window.innerWidth - 232 - 600 - 240)))
+
 export function App() {
   const [tab, setTab] = useState<Tab>('invoice')
   const [theme, setTheme] = useTheme()
   const [accent, setAccent] = useAccent()
   const [needsSetup, setNeedsSetup] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  // Seitenleiste „Gestaltung dieser Rechnung“: offen/zu und Breite bleiben gespeichert.
+  const [designOpen, setDesignOpenRaw] = useState(() => localStorage.getItem('gopilot.designPanel') === 'open')
+  const setDesignOpen = (v: boolean) => { setDesignOpenRaw(v); localStorage.setItem('gopilot.designPanel', v ? 'open' : 'closed') }
+  const [panelWidth, setPanelWidth] = useState(() => Math.max(300, Number(localStorage.getItem('gopilot.designWidth')) || 380))
+  useEffect(() => { localStorage.setItem('gopilot.designWidth', String(panelWidth)) }, [panelWidth])
+  const [resizing, setResizing] = useState(false)
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startW = panelWidth
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    setResizing(true)
+    const move = (ev: PointerEvent) => setPanelWidth(clampPanel(startW + startX - ev.clientX))
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); setResizing(false) }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+  }
   const [version, setVersion] = useState('')
   useEffect(() => {
     void window.api.appInfo().then((i) => setVersion(i.version))
@@ -335,6 +356,10 @@ export function App() {
                 {dirty && <span className="unsaved">Nicht gespeichert</span>}
               </div>
               <div className="actions">
+                <button className={`design-toggle${designOpen ? ' on' : ''}`} aria-pressed={designOpen} onClick={() => setDesignOpen(!designOpen)}
+                  title="Gestaltung nur für diese Rechnung (Seitenleiste rechts)">
+                  <IconDesign />Gestaltung{designCount(inv.design) > 0 && <span className="cnt">{designCount(inv.design)}</span>}
+                </button>
                 {editable ? (
                   <>
                     <button onClick={save} disabled={!dirty || !!numberErr} title="Speichern (Strg+S)">Speichern</button>
@@ -413,7 +438,6 @@ export function App() {
                 </fieldset>
               </div>
 
-              <InvoiceDesignPanel invoice={inv} editable={editable} accent={accent} onChange={(design) => update({ design })} />
               <fieldset className="lines-box">
                 <legend>Leistungen</legend>
                 {inv.lines.length === 0 ? (
@@ -474,7 +498,18 @@ export function App() {
           </section>
           <section className="preview" ref={previewRef} aria-label="Vorschau">
             <iframe title="Rechnungsvorschau" srcDoc={html.replace('</head>', `<style>@media screen{html{zoom:${zoom.toFixed(3)}}}</style></head>`)} sandbox="" />
+            {resizing && <div className="drag-shield" />}
           </section>
+          {designOpen && (
+            <>
+              <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Breite der Gestaltung ändern" tabIndex={0}
+                onPointerDown={startResize}
+                onKeyDown={(e) => { if (e.key === 'ArrowLeft') setPanelWidth((w) => clampPanel(w + 20)); if (e.key === 'ArrowRight') setPanelWidth((w) => clampPanel(w - 20)) }} />
+              <aside className="design-side" style={{ width: panelWidth }} aria-label="Gestaltung dieser Rechnung">
+                <InvoiceDesignPanel invoice={inv} editable={editable} accent={accent} onChange={(design) => update({ design })} onClose={() => setDesignOpen(false)} />
+              </aside>
+            </>
+          )}
         </main>
       ) : loaded ? (
         <main className="single">

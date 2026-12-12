@@ -396,6 +396,23 @@ describe('Überschrift mit Rechnungsnummer', () => {
   })
 })
 
+describe('Zeitraum ausblenden', () => {
+  it('Standard sichtbar, pro Rechnung ausblendbar', async () => {
+    const { loadLayout } = await import('../core/layout')
+    const { renderInvoiceHtml } = await import('../core/render')
+    const layout = loadLayout(join(__dirname, '../../layouts/modern'))
+    const repo = new Repo(':memory:', undefined, { demo: true })
+    const id = repo.listInvoices()[0].id
+    let inv = repo.getInvoice(id)
+    expect(await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))).toContain('<span>Zeitraum</span>')
+    repo.updateDraft({ ...inv, design: { showPeriod: false } })
+    inv = repo.getInvoice(id)
+    expect(inv.design).toEqual({ showPeriod: false })
+    expect(await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))).not.toContain('<span>Zeitraum</span>')
+    repo.close()
+  })
+})
+
 describe('Rechnungsnummer von Hand', () => {
   it('ändert die Nummer im Entwurf, prüft Duplikate und zählt sinnvoll weiter', async () => {
     const { parseCounter } = await import('../core/numbering')

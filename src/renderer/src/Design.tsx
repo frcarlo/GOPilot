@@ -194,6 +194,7 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
             <Check label="Seitenzahlen" checked={design.footer.pageNumbers} onChange={(v) => patch({ footer: { ...design.footer, pageNumbers: v } })} />
           </div>
           <Check label="GiroCode (QR-Code zum Bezahlen)" checked={design.girocode} onChange={(v) => patch({ girocode: v })} />
+          <Check label="Zeitraum im Infokasten" checked={design.showPeriod} onChange={(v) => patch({ showPeriod: v })} />
         </fieldset>
 
         <fieldset>

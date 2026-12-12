@@ -23,6 +23,8 @@ export interface Design {
   columns: { code: boolean; points: boolean; factor: boolean }
   footer: { practice: boolean; contact: boolean; bank: boolean; tax: boolean; pageNumbers: boolean }
   girocode: boolean
+  /** Zeile „Zeitraum“ im Infokasten */
+  showPeriod: boolean
   /** Schriftgröße der Überschrift „Rechnung …“ in pt */
   titleSize: number
   /** Schriftgröße des Praxisnamens im Briefkopf in pt */
@@ -60,6 +62,7 @@ export const DEFAULT_DESIGN: Design = {
   columns: { code: true, points: false, factor: true },
   footer: { practice: true, contact: true, bank: true, tax: true, pageNumbers: true },
   girocode: true,
+  showPeriod: true,
   titleSize: DEFAULT_HEADING_SIZE,
   practiceSize: DEFAULT_HEADING_SIZE,
   addressOffset: { x: 0, y: 0 },
@@ -100,6 +103,7 @@ export function mergeDesign(raw: unknown): Design {
     columns: { ...DEFAULT_DESIGN.columns, ...(d.columns ?? {}) },
     footer: { ...DEFAULT_DESIGN.footer, ...(d.footer ?? {}) },
     girocode: d.girocode ?? DEFAULT_DESIGN.girocode,
+    showPeriod: d.showPeriod ?? DEFAULT_DESIGN.showPeriod,
     // Bisher 1,3 × Grundschrift: ältere Einstellungen behalten so ihr Aussehen.
     titleSize: headingSize(d.titleSize) ?? Math.round(fontSize * 1.3 * 2) / 2,
     practiceSize: headingSize(d.practiceSize) ?? Math.round(fontSize * 1.3 * 2) / 2,
@@ -116,6 +120,7 @@ export interface InvoiceDesign {
   font?: FontChoice
   columns?: Partial<Design['columns']>
   girocode?: boolean
+  showPeriod?: boolean
   titleSize?: number
   practiceSize?: number
   texts?: Partial<DesignTexts>
@@ -131,6 +136,7 @@ export function cleanInvoiceDesign(o: InvoiceDesign | undefined): InvoiceDesign 
   if (o.font && o.font in FONTS) out.font = o.font
   if (o.columns && Object.keys(o.columns).length) out.columns = { ...o.columns }
   if (typeof o.girocode === 'boolean') out.girocode = o.girocode
+  if (typeof o.showPeriod === 'boolean') out.showPeriod = o.showPeriod
   const ts = headingSize(o.titleSize); if (ts) out.titleSize = ts
   const ps = headingSize(o.practiceSize); if (ps) out.practiceSize = ps
   const texts: Partial<DesignTexts> = {}
@@ -150,6 +156,7 @@ export function applyInvoiceDesign(base: Design, baseAccent: string, o?: Invoice
       ...base,
       font: o.font ?? base.font,
       girocode: o.girocode ?? base.girocode,
+      showPeriod: o.showPeriod ?? base.showPeriod,
       titleSize: o.titleSize ?? base.titleSize,
       practiceSize: o.practiceSize ?? base.practiceSize,
       columns: { ...base.columns, ...(o.columns ?? {}) },
