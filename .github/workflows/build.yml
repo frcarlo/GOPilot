@@ -5,6 +5,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Release veröffentlichen (Tag v<Version aus package.json> wird angelegt)'
+        type: boolean
+        default: false
 
 jobs:
   # Bei jedem Push: nur Typecheck und Tests (schnell, günstig).
@@ -68,11 +73,20 @@ jobs:
   # Release mit allen Installern anlegen.
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
+    # Per Tag-Push oder per Hand („Run workflow“ mit Häkchen Release) auf main.
+    if: (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main')) && !cancelled()
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: package.json
+      - name: Tag bestimmen
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then TAG="$GITHUB_REF_NAME"; else TAG="v$(node -p "require('./package.json').version")"; fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "Release $TAG"
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -83,8 +97,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Bei erneutem Lauf (z. B. Mac-Build nachgeholt) nur Dateien ergänzen.
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          # Per Hand gestartet: Tag wird hier auf dem gebauten Commit angelegt.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "GOPilot $GITHUB_REF_NAME" --generate-notes
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GOPilot $TAG" --generate-notes
           fi
