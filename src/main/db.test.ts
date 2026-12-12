@@ -462,6 +462,28 @@ describe('Briefkopf als Block', () => {
   })
 })
 
+describe('Schriftstärke im Briefkopf', () => {
+  it('Praxisname fett, Name normal als Standard; einstellbar und pro Rechnung', async () => {
+    const { loadLayout } = await import('../core/layout')
+    const { renderInvoiceHtml } = await import('../core/render')
+    const layout = loadLayout(join(__dirname, '../../layouts/modern'))
+    const repo = new Repo(':memory:', undefined, { demo: true })
+    expect(repo.getDesign()).toMatchObject({ practiceWeight: 'bold', nameWeight: 'normal' })
+    const id = repo.listInvoices()[0].id
+    let inv = repo.getInvoice(id)
+    let html = await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))
+    expect(html).toContain('--practice-weight:700;--name-weight:400;')
+    expect(html).toContain('<span class="who">')
+    repo.setDesign({ ...repo.getDesign(), practiceWeight: 'semibold', nameWeight: 'semibold' })
+    repo.updateDraft({ ...inv, design: { nameWeight: 'bold' } })
+    inv = repo.getInvoice(id)
+    html = await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))
+    expect(html).toContain('--practice-weight:600;--name-weight:700;')
+    expect(html).toContain('<span class="who strong">')
+    repo.close()
+  })
+})
+
 describe('Rechnungsnummer von Hand', () => {
   it('ändert die Nummer im Entwurf, prüft Duplikate und zählt sinnvoll weiter', async () => {
     const { parseCounter } = await import('../core/numbering')

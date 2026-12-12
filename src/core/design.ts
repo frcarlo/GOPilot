@@ -39,6 +39,9 @@ export interface Design {
   titleSize: number
   /** Schriftgröße des Praxisnamens im Briefkopf in pt */
   practiceSize: number
+  /** Schriftstärke von Praxisname und Behandlername im Briefkopf */
+  practiceWeight: FontWeight
+  nameWeight: FontWeight
   /** Anschrift im Fenster verschieben (mm), positiv = nach rechts bzw. unten */
   addressOffset: { x: number; y: number }
   texts: Partial<DesignTexts>
@@ -55,6 +58,15 @@ export const FONT_SIZES = [9, 9.5, 10, 10.5, 11]
 /** Wählbare Größen für Überschrift und Praxisname (pt). */
 export const HEADING_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24]
 export const DEFAULT_HEADING_SIZE = 13
+
+export type FontWeight = 'normal' | 'semibold' | 'bold'
+export const FONT_WEIGHTS: { value: FontWeight; label: string; css: number }[] = [
+  { value: 'normal', label: 'Normal', css: 400 },
+  { value: 'semibold', label: 'Halbfett', css: 600 },
+  { value: 'bold', label: 'Fett', css: 700 }
+]
+export const isFontWeight = (v: unknown): v is FontWeight => FONT_WEIGHTS.some((w) => w.value === v)
+export const weightCss = (w: FontWeight) => FONT_WEIGHTS.find((x) => x.value === w)?.css ?? 400
 
 /** Gültige Überschriftgröße oder undefined. */
 export function headingSize(v: unknown): number | undefined {
@@ -75,6 +87,8 @@ export const DEFAULT_DESIGN: Design = {
   showPeriod: true,
   titleSize: DEFAULT_HEADING_SIZE,
   practiceSize: DEFAULT_HEADING_SIZE,
+  practiceWeight: 'bold',
+  nameWeight: 'normal',
   addressOffset: { x: 0, y: 0 },
   texts: {}
 }
@@ -117,6 +131,8 @@ export function mergeDesign(raw: unknown): Design {
     // Bisher 1,3 × Grundschrift: ältere Einstellungen behalten so ihr Aussehen.
     titleSize: headingSize(d.titleSize) ?? Math.round(fontSize * 1.3 * 2) / 2,
     practiceSize: headingSize(d.practiceSize) ?? Math.round(fontSize * 1.3 * 2) / 2,
+    practiceWeight: isFontWeight(d.practiceWeight) ? d.practiceWeight : DEFAULT_DESIGN.practiceWeight,
+    nameWeight: isFontWeight(d.nameWeight) ? d.nameWeight : DEFAULT_DESIGN.nameWeight,
     addressOffset: { x: clampMm(d.addressOffset?.x), y: clampMm(d.addressOffset?.y) },
     texts
   }
@@ -134,6 +150,8 @@ export interface InvoiceDesign {
   showPeriod?: boolean
   titleSize?: number
   practiceSize?: number
+  practiceWeight?: FontWeight
+  nameWeight?: FontWeight
   texts?: Partial<DesignTexts>
   accent?: string
   /** vollständige Gestaltung zum Zeitpunkt des Abschließens */
@@ -151,6 +169,8 @@ export function cleanInvoiceDesign(o: InvoiceDesign | undefined): InvoiceDesign 
   if (isHeaderAlign(o.headerAlign)) out.headerAlign = o.headerAlign
   const ts = headingSize(o.titleSize); if (ts) out.titleSize = ts
   const ps = headingSize(o.practiceSize); if (ps) out.practiceSize = ps
+  if (isFontWeight(o.practiceWeight)) out.practiceWeight = o.practiceWeight
+  if (isFontWeight(o.nameWeight)) out.nameWeight = o.nameWeight
   const texts: Partial<DesignTexts> = {}
   for (const [k, v] of Object.entries(o.texts ?? {})) if (typeof v === 'string' && v.trim()) texts[k as keyof DesignTexts] = v
   if (Object.keys(texts).length) out.texts = texts
@@ -172,6 +192,8 @@ export function applyInvoiceDesign(base: Design, baseAccent: string, o?: Invoice
       headerAlign: o.headerAlign ?? base.headerAlign,
       titleSize: o.titleSize ?? base.titleSize,
       practiceSize: o.practiceSize ?? base.practiceSize,
+      practiceWeight: o.practiceWeight ?? base.practiceWeight,
+      nameWeight: o.nameWeight ?? base.nameWeight,
       columns: { ...base.columns, ...(o.columns ?? {}) },
       texts: { ...base.texts, ...(o.texts ?? {}) }
     }),

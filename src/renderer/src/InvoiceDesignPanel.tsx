@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { Invoice } from '../../core/types'
 import { ACCENT_PRESETS } from '../../core/color'
-import { FONTS, HEADER_ALIGNS, TEXT_PLACEHOLDERS, type Design, type FontChoice, type HeaderAlign, type InvoiceDesign } from '../../core/design'
+import { FONTS, FONT_WEIGHTS, type FontWeight, HEADER_ALIGNS, TEXT_PLACEHOLDERS, type Design, type FontChoice, type HeaderAlign, type InvoiceDesign } from '../../core/design'
 import { TEXT_FIELDS, sizeOptions } from './Design'
 
 /** Anzahl der Abweichungen vom Standard (für Knopf und Kopfzeile). */
 export function designCount(o: InvoiceDesign | undefined): number {
   if (!o) return 0
-  return (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0) + (typeof o.showPeriod === 'boolean' ? 1 : 0) + (o.headerAlign ? 1 : 0)
+  return (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (o.practiceWeight ? 1 : 0) + (o.nameWeight ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0) + (typeof o.showPeriod === 'boolean' ? 1 : 0) + (o.headerAlign ? 1 : 0)
     + Object.keys(o.columns ?? {}).length + Object.keys(o.texts ?? {}).length
 }
 
@@ -73,6 +73,18 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
             <select value={o.practiceSize ?? ''} disabled={dis} onChange={(e) => set({ practiceSize: e.target.value ? Number(e.target.value) : undefined })}>
               <option value="">Standard ({String(eff.practiceSize).replace('.', ',')} pt)</option>
               {sizeOptions(o.practiceSize)}
+            </select>
+          </label>
+          <label>Praxisname Stärke
+            <select value={o.practiceWeight ?? ''} disabled={dis} onChange={(e) => set({ practiceWeight: (e.target.value || undefined) as FontWeight | undefined })}>
+              <option value="">Standard ({FONT_WEIGHTS.find((w) => w.value === base.practiceWeight)?.label})</option>
+              {FONT_WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+            </select>
+          </label>
+          <label>Name Stärke
+            <select value={o.nameWeight ?? ''} disabled={dis} onChange={(e) => set({ nameWeight: (e.target.value || undefined) as FontWeight | undefined })}>
+              <option value="">Standard ({FONT_WEIGHTS.find((w) => w.value === base.nameWeight)?.label})</option>
+              {FONT_WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
             </select>
           </label>
         </div>

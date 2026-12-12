@@ -7,12 +7,13 @@ import { formatEur, formatFactor } from './money'
 import { formatDate } from './dates'
 import { epcPayload } from './epc'
 import { accentPalette } from './color'
-import { DEFAULT_DESIGN, FONTS, mergeDesign, type Design } from './design'
+import { DEFAULT_DESIGN, FONTS, mergeDesign, weightCss, type Design } from './design'
 
 const hb = Handlebars.create()
 hb.registerHelper('eur', (c: number) => formatEur(c))
 hb.registerHelper('date', (d: string) => formatDate(d))
 hb.registerHelper('factor', (f: string | null) => (f ? formatFactor(f) : ''))
+hb.registerHelper('eq', (a: unknown, b: unknown) => a === b)
 hb.registerHelper('show', function (this: unknown, block: { visible?: boolean } | undefined, options: Handlebars.HelperOptions) {
   return block?.visible === false ? options.inverse(this) : options.fn(this)
 })
@@ -79,7 +80,7 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
   const template = hb.compile(layout.template, { strict: false })
   const family = FONTS[design.font].family
   const pal = opts.accent ? accentPalette(opts.accent).pdf : null
-  const vars2 = `--font:'${family}';--base-size:${design.fontSize}pt;--addr-x:${design.addressOffset.x}mm;--title-size:${design.titleSize}pt;--practice-size:${design.practiceSize}pt;--addr-y:${design.addressOffset.y}mm;` + (pal ? `--accent:${pal.accent};--tint:${pal.tint};` : '')
+  const vars2 = `--font:'${family}';--base-size:${design.fontSize}pt;--addr-x:${design.addressOffset.x}mm;--title-size:${design.titleSize}pt;--practice-size:${design.practiceSize}pt;--practice-weight:${weightCss(design.practiceWeight)};--name-weight:${weightCss(design.nameWeight)};--addr-y:${design.addressOffset.y}mm;` + (pal ? `--accent:${pal.accent};--tint:${pal.tint};` : '')
   return template({
     css: `${layout.fontFaces?.[family] ?? ''}${layout.css}\n:root{${vars2}}`,
     pageCss: pageFooterCss(issuer, design.footer, family),

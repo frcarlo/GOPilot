@@ -3,7 +3,7 @@ import type { Invoice } from '../../core/types'
 import type { InvoiceSettings } from '../../main/db'
 import { formatInvoiceNumber, nextCounter } from '../../core/numbering'
 import { ACCENT_PRESETS, DEFAULT_ACCENT, normalizeHex } from '../../core/color'
-import { DEFAULT_DESIGN, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, HEADER_ALIGNS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice } from '../../core/design'
+import { DEFAULT_DESIGN, FONT_WEIGHTS, type FontWeight, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, HEADER_ALIGNS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice } from '../../core/design'
 
 export const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number }[] = [
   { key: 'title', label: 'Überschrift mit Rechnungsnummer' },
@@ -144,6 +144,16 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           <label className="short">Praxisname im Briefkopf
             <select value={design.practiceSize} onChange={(e) => patch({ practiceSize: Number(e.target.value) })}>
               {sizeOptions(design.practiceSize)}
+            </select>
+          </label>
+          <label className="short">Praxisname Schriftstärke
+            <select value={design.practiceWeight} onChange={(e) => patch({ practiceWeight: e.target.value as FontWeight })}>
+              {FONT_WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+            </select>
+          </label>
+          <label className="short">Name Schriftstärke
+            <select value={design.nameWeight} onChange={(e) => patch({ nameWeight: e.target.value as FontWeight })}>
+              {FONT_WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
             </select>
           </label>
         </fieldset>

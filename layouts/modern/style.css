@@ -29,9 +29,11 @@ header.align-block-right { align-items: flex-end; text-align: right; }
 header.align-block-right .brand { flex-direction: row-reverse; text-align: right; }
 header.align-block-right .hdr-r { text-align: right; }
 
-.brand b { font-size: var(--practice-size, 1.3rem); line-height: 1.2; display: block; }
+.brand b { font-size: var(--practice-size, 1.3rem); font-weight: var(--practice-weight, 700); line-height: 1.2; display: block; }
 .brand span, .muted { color: var(--muted); }
 .brand .who, .brand .role { display: block; }
+.brand .who { font-weight: var(--name-weight, 400); }
+.brand .who.strong { color: var(--ink); }
 .hdr-r { text-align: right; color: var(--muted); font-size: 0.9rem; }
 /* Anschrift für DIN-lang-Fensterumschlag: 20 mm vom linken Rand, feinjustierbar über --addr-x/--addr-y. */
 .top { display: flex; justify-content: space-between; margin-top: 5mm; height: 45mm; }
