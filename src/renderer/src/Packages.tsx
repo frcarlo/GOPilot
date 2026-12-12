@@ -1,25 +1,30 @@
 import { useEffect, useState } from 'react'
 import type { CatalogItem } from '../../core/types'
-import { findCatalog, MAX_PACKAGES, packageLines, parseCodes, type ServicePackage } from '../../core/packages'
+import { findPackageItem, MAX_PACKAGES, packageLines, type PackageItem, type ServicePackage } from '../../core/packages'
 import { lineCents } from '../../core/calc'
 import { formatEur } from '../../core/money'
+import { GopInput } from './GopInput'
 import { IconPlus, IconTrash } from './Icons'
 
-type Row = { name: string; codes: string }
-const toRows = (l: ServicePackage[]): Row[] => l.map((p) => ({ name: p.name, codes: p.codes.join(', ') }))
 const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-/** Leistungspakete bearbeiten: Name + Ziffern, Betrag als Vorschau. */
+/** Leistungspakete bearbeiten: Name + Leistungen aus dem Katalog (eindeutig per Ziffer und Text), Betrag als Vorschau. */
 export function Packages(props: { catalog: CatalogItem[]; packages: ServicePackage[]; onSaved: (l: ServicePackage[]) => void }) {
-  const [rows, setRows] = useState<Row[]>(toRows(props.packages))
+  const [rows, setRows] = useState<ServicePackage[]>(props.packages)
+  const [queries, setQueries] = useState<Record<number, string>>({})
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  useEffect(() => setRows(toRows(props.packages)), [props.packages])
-  const dirty = JSON.stringify(rows) !== JSON.stringify(toRows(props.packages))
+  useEffect(() => setRows(props.packages), [props.packages])
+  const dirty = JSON.stringify(rows) !== JSON.stringify(props.packages)
 
-  const set = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  const set = (i: number, patch: Partial<ServicePackage>) => { setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r))); setMsg(null) }
+  const addItem = (i: number, it: CatalogItem) => {
+    const item: PackageItem = { code: it.code, text: it.text }
+    set(i, { items: [...rows[i].items, item] })
+    setQueries({ ...queries, [i]: '' })
+  }
   const save = async () => {
     try {
-      const saved = await window.api.setPackages(rows.map((r) => ({ name: r.name, codes: parseCodes(r.codes) })))
+      const saved = await window.api.setPackages(rows)
       props.onSaved(saved)
       setMsg({ ok: true, text: 'Pakete gespeichert.' })
     } catch (e) { setMsg({ ok: false, text: cleanError(e) }) }
@@ -28,21 +33,33 @@ export function Packages(props: { catalog: CatalogItem[]; packages: ServicePacka
   return (
     <section className="packages">
       <h2>Leistungspakete</h2>
-      <p className="muted">Häufige Kombinationen, die du in der Rechnung mit einem Klick einfügst, z. B. Einzeltherapie = 870, 801. Text, Punkte und Faktor kommen aus dem Katalog.</p>
+      <p className="muted">Häufige Kombinationen, die du in der Rechnung mit einem Klick einfügst. Leistungen wählst du aus dem Katalog, mit Ziffer und Text, damit auch Ziffern mit mehreren Varianten (z. B. A812) eindeutig sind.</p>
       <table className="grid pkg-table">
-        <thead><tr><th>Name</th><th>Ziffern</th><th className="num">Betrag</th><th><span className="sr">Löschen</span></th></tr></thead>
+        <thead><tr><th>Name</th><th>Leistungen</th><th className="num">Betrag</th><th><span className="sr">Löschen</span></th></tr></thead>
         <tbody>
           {rows.map((r, i) => {
-            const codes = parseCodes(r.codes)
-            const unknown = codes.filter((c) => !findCatalog(props.catalog, c))
+            const resolved = r.items.map((it) => findPackageItem(props.catalog, it))
             let sum = ''
-            try { if (!unknown.length && codes.length) sum = formatEur(packageLines({ name: r.name, codes }, props.catalog, '2000-01-01').lines.reduce((s, l) => s + lineCents(l), 0)) } catch { /* unvollständig */ }
+            try { if (r.items.length && resolved.every(Boolean)) sum = formatEur(packageLines(r, props.catalog, '2000-01-01').lines.reduce((s, l) => s + lineCents(l), 0)) } catch { /* unvollständig */ }
             return (
               <tr key={i}>
                 <td><input aria-label="Paketname" value={r.name} placeholder="z. B. Einzeltherapie" onChange={(e) => set(i, { name: e.target.value })} /></td>
                 <td>
-                  <input aria-label="Ziffern" className={unknown.length ? 'bad' : ''} value={r.codes} placeholder="870, 801" onChange={(e) => set(i, { codes: e.target.value })} />
-                  {unknown.length > 0 && <small className="err-text">Nicht im Katalog: {unknown.join(', ')}</small>}
+                  <ul className="pkg-items">
+                    {r.items.map((it, k) => {
+                      const hit = resolved[k]
+                      return (
+                        <li key={k} className={hit ? '' : 'bad'} title={hit ? undefined : 'Nicht (mehr) im Katalog'}>
+                          <b>{it.code}</b>
+                          <span>{hit?.text ?? it.text ?? 'nicht im Katalog'}</span>
+                          <button className="icon-btn del" aria-label={`${it.code} entfernen`} title="Aus dem Paket entfernen"
+                            onClick={() => set(i, { items: r.items.filter((_, j) => j !== k) })}>✕</button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <GopInput value={queries[i] ?? ''} catalog={props.catalog} label="Leistung zum Paket hinzufügen" placeholder="+ Leistung suchen (Ziffer oder Text)" limit={12}
+                    onChange={(q) => setQueries({ ...queries, [i]: q })} onPick={(it) => addItem(i, it)} />
                 </td>
                 <td className="num">{sum}</td>
                 <td><button className="icon-btn del" aria-label="Paket löschen" title="Paket löschen" onClick={() => setRows(rows.filter((_, j) => j !== i))}><IconTrash /></button></td>
@@ -53,7 +70,7 @@ export function Packages(props: { catalog: CatalogItem[]; packages: ServicePacka
         </tbody>
       </table>
       <div className="row">
-        <button onClick={() => setRows([...rows, { name: '', codes: '' }])} disabled={rows.length >= MAX_PACKAGES}><IconPlus />Paket</button>
+        <button onClick={() => setRows([...rows, { name: '', items: [] }])} disabled={rows.length >= MAX_PACKAGES}><IconPlus />Paket</button>
         <button className="primary" onClick={save} disabled={!dirty}>Pakete speichern</button>
         {msg && <span className={msg.ok ? 'ok' : 'err-text'}>{msg.text}</span>}
       </div>

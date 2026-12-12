@@ -44,8 +44,17 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
   }, [])
   useEffect(() => { if (props.accent) setHexDraft(props.accent) }, [props.accent])
 
-  // Vorschau der aktuellen Rechnung mit den gespeicherten Einstellungen.
-  const refreshPreview = () => { if (props.invoice) void window.api.renderHtml(props.invoice).then(setHtml).catch(() => setHtml('')) }
+  // Vorschau der aktuellen Rechnung mit dem Standard: eigene Gestaltung der Rechnung (oder eingefrorene)
+  // wird dafür weggelassen, sonst wären Änderungen hier in der Vorschau nicht zu sehen.
+  // Nur die neueste Antwort zählt, damit eine langsamere ältere Vorschau keine neuere überschreibt.
+  const previewSeq = useRef(0)
+  const refreshPreview = () => {
+    if (!props.invoice) return
+    const seq = ++previewSeq.current
+    void window.api.renderHtml({ ...props.invoice, design: undefined })
+      .then((h) => { if (seq === previewSeq.current) setHtml(h) })
+      .catch(() => { if (seq === previewSeq.current) setHtml('') })
+  }
   useEffect(refreshPreview, [props.invoice, props.accent])
 
   if (!design) return <p>Lade …</p>
@@ -250,6 +259,9 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
       </div>
 
       <div className="design-preview" role="region" aria-label="Vorschau">
+        {props.invoice?.design && Object.keys(props.invoice.design).length > 0 && (
+          <p className="muted small preview-note">Die Vorschau zeigt den Standard. Rechnung {props.invoice.number} hat eine eigene Gestaltung, die dort weiter gilt.</p>
+        )}
         {html ? <iframe title="Vorschau" srcDoc={html.replace('</head>', '<style>@media screen{html{zoom:.55}}</style></head>')} sandbox="" /> : <p className="muted">Öffne eine Rechnung, um hier die Vorschau zu sehen.</p>}
       </div>
     </div>

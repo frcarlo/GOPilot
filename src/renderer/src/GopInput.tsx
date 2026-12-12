@@ -3,11 +3,23 @@ import type { CatalogItem } from '../../core/types'
 import { searchCatalog } from '../../core/catalog'
 
 /** Eingabefeld für die Ziffer mit Vorschlagsliste (Ziffer oder Text tippen, Pfeiltasten, Enter). */
-export function GopInput(props: { value: string; catalog: CatalogItem[]; disabled?: boolean; onPick: (item: CatalogItem) => void; onChange: (code: string) => void }) {
+export function GopInput(props: { value: string; catalog: CatalogItem[]; disabled?: boolean; onPick: (item: CatalogItem) => void; onChange: (code: string) => void; placeholder?: string; label?: string; title?: string; className?: string; limit?: number }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  const [up, setUp] = useState(false)
+  // Liste nach oben öffnen, wenn unten (z. B. über der Summenleiste) kein Platz ist.
+  const openList = () => {
+    const el = ref.current
+    if (el) {
+      const r = el.getBoundingClientRect()
+      const scroller = el.closest('.scroll') ?? document.documentElement
+      const bottom = scroller === document.documentElement ? window.innerHeight : scroller.getBoundingClientRect().bottom
+      setUp(bottom - r.bottom < 280 && r.top > 300)
+    }
+    setOpen(true)
+  }
   const ref = useRef<HTMLInputElement>(null)
-  const hits = useMemo(() => searchCatalog(props.catalog, props.value, 8), [props.catalog, props.value])
+  const hits = useMemo(() => searchCatalog(props.catalog, props.value, props.limit ?? 8), [props.catalog, props.value, props.limit])
 
   const pick = (item: CatalogItem) => {
     props.onPick(item)
@@ -20,10 +32,12 @@ export function GopInput(props: { value: string; catalog: CatalogItem[]; disable
         ref={ref}
         value={props.value}
         disabled={props.disabled}
-        aria-label="Ziffer"
-        placeholder="Ziffer oder Text"
-        onChange={(e) => { props.onChange(e.target.value); setOpen(true); setActive(0) }}
-        onFocus={() => setOpen(true)}
+        aria-label={props.label ?? 'Ziffer'}
+        title={props.title}
+        className={props.className}
+        placeholder={props.placeholder ?? 'Ziffer oder Text'}
+        onChange={(e) => { props.onChange(e.target.value); openList(); setActive(0) }}
+        onFocus={openList}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
         onKeyDown={(e) => {
           if (!open || hits.length === 0) return
@@ -34,7 +48,7 @@ export function GopInput(props: { value: string; catalog: CatalogItem[]; disable
         }}
       />
       {open && !props.disabled && hits.length > 0 && (
-        <ul className="ac-list">
+        <ul className={`ac-list${up ? ' up' : ''}`}>
           {hits.map((h, i) => (
             <li key={h.id} className={i === active ? 'active' : ''} onMouseDown={(e) => { e.preventDefault(); pick(h) }}>
               <b>{h.code}</b>

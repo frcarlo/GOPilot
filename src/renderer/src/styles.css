@@ -146,7 +146,7 @@ table.lines { width: 100%; min-width: 680px; border-collapse: collapse; table-la
 .menu-sep { height: 1px; background: var(--line); margin: 5px 4px; }
 .packages { margin-bottom: 32px; }
 .pkg-table td input { width: 100%; }
-.pkg-table td:nth-child(1) { width: 32%; }
+.pkg-table td:nth-child(1) { width: 24%; vertical-align: top; }
 .pkg-table td:nth-child(3) { width: 110px; }
 .pkg-table td:nth-child(4) { width: 44px; }
 .err-text { color: var(--err); font-size: 12.5px; }
@@ -342,3 +342,17 @@ main { animation: page-in .18s cubic-bezier(.2, .7, .3, 1); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Leistungspakete: Einträge mit Ziffer und Text */
+.pkg-items { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
+.pkg-items li { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); }
+.pkg-items li b { font-variant-numeric: tabular-nums; }
+.pkg-items li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.pkg-items li.bad { border-color: var(--err); color: var(--err); }
+.pkg-items .icon-btn { min-height: 0; padding: 2px 6px; }
+.design-preview { display: flex; flex-direction: column; }
+.design-preview iframe { flex: 1; height: auto; min-height: 0; }
+.design-preview p.preview-note { padding: 8px 12px; margin: 0; font-size: 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+
+.ac-list.up { top: auto; bottom: calc(100% + 4px); }
+.ac-list { max-height: 320px; overflow: auto; }

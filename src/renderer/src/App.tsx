@@ -10,7 +10,7 @@ import { AddMenu } from './AddMenu'
 import { validateInvoiceNumber } from '../../core/numbering'
 import { TaxPicker } from './TaxPicker'
 import { InvoiceDesignPanel, designCount } from './InvoiceDesignPanel'
-import { packageLines, type ServicePackage } from '../../core/packages'
+import { packageHint, packageLines, type ServicePackage } from '../../core/packages'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
 import { InvoiceTable } from './InvoiceTable'
@@ -127,14 +127,22 @@ export function App() {
   }, [])
 
   // Vorschau neu rendern, kurz nachdem sich etwas geändert hat.
+  // Jede Anfrage bekommt eine Nummer: kommt eine ältere Antwort später an, wird sie verworfen
+  // (sonst konnte eine langsame Vorschau eine neuere Änderung überschreiben).
+  const renderSeq = useRef(0)
   useEffect(() => {
-    if (!inv) return
-    if (inv.lines.length === 0) { setHtml(EMPTY_PREVIEW); return }
+    if (!inv || tab !== 'invoice') return
+    const seq = ++renderSeq.current
+    // Unvollständige Positionen (gerade in Bearbeitung) für die Vorschau weglassen, statt sie ganz abzubrechen.
+    const lines = inv.lines.filter((l) => l.fixedCents != null || (l.points != null && !!l.factor))
+    if (lines.length === 0) { setHtml(EMPTY_PREVIEW); return }
     const t = setTimeout(() => {
-      window.api.renderHtml(inv).then(setHtml).catch((e) => setHtml(`<p style="font:14px system-ui,sans-serif;padding:2em;color:#b45309">Vorschau nicht möglich: ${cleanError(e)}</p>`))
+      window.api.renderHtml({ ...inv, lines })
+        .then((h) => { if (seq === renderSeq.current) setHtml(h) })
+        .catch((e) => { if (seq === renderSeq.current) setHtml(`<p style="font:14px system-ui,sans-serif;padding:2em;color:#b45309">Vorschau nicht möglich: ${cleanError(e)}</p>`) })
     }, 250)
     return () => clearTimeout(t)
-  }, [inv, accent])
+  }, [inv, accent, tab])
 
   const editable = inv?.status === 'draft'
   const update = (patch: Partial<Invoice>) => { if (inv) { setInv({ ...inv, ...patch }); setDirty(true) } }
@@ -460,7 +468,11 @@ export function App() {
                               <GopInput value={l.code} catalog={catalog} disabled={!editable} onChange={(code) => updateLine(i, { code })}
                                 onPick={(it) => updateLine(i, { code: it.code, text: it.text, points: it.points, factor: it.defaultFactor ?? l.factor, fixedCents: it.fixedCents })} />
                             </td>
-                            <td><input aria-label="Leistung" title={l.text} value={l.text} disabled={!editable} onChange={(e) => updateLine(i, { text: e.target.value })} /></td>
+                            <td>
+                              <GopInput value={l.text} catalog={catalog} disabled={!editable} label="Leistung" title={l.text} placeholder="Leistung oder Ziffer suchen"
+                                onChange={(text) => updateLine(i, { text })}
+                                onPick={(it) => updateLine(i, { code: it.code, text: it.text, points: it.points, factor: it.defaultFactor ?? l.factor, fixedCents: it.fixedCents })} />
+                            </td>
                             <td><input className="num" aria-label="Punkte" inputMode="numeric" value={l.points ?? ''} disabled={!editable} onChange={(e) => updateLine(i, { points: e.target.value ? Number(e.target.value) : null })} /></td>
                             <td><input className="num" aria-label="Faktor" inputMode="decimal" value={l.factor?.replace('.', ',') ?? ''} disabled={!editable} onChange={(e) => updateLine(i, { factor: e.target.value ? e.target.value.replace(',', '.') : null })} /></td>
                             <td className="num amount">{c == null ? <span className="warn" title="Punkte und Faktor oder Festpreis fehlen">unvollständig</span> : formatEur(c)}</td>
@@ -485,7 +497,7 @@ export function App() {
                       title: sessionToday ? 'Für heute ist schon eine Sitzung eingetragen' : 'Kopiert die Positionen des letzten Tages auf heute',
                       onSelect: addSession
                     },
-                    ...packages.map((p, i) => ({ label: p.name, hint: p.codes.join(' + '), separatorBefore: i === 0, onSelect: () => addPackage(p) })),
+                    ...packages.map((p, i) => ({ label: p.name, hint: packageHint(p), separatorBefore: i === 0, onSelect: () => addPackage(p) })),
                     { label: 'Pakete bearbeiten …', separatorBefore: true, onSelect: () => switchTab('catalog') }
                   ]} />
                 </>}

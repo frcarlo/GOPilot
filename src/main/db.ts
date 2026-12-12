@@ -560,7 +560,7 @@ export class Repo {
 
   setPackages(list: ServicePackage[]): ServicePackage[] {
     if (list.some((p) => !p.name?.trim())) throw new Error('Jedes Paket braucht einen Namen.')
-    if (list.some((p) => !p.codes?.length)) throw new Error('Jedes Paket braucht mindestens eine Ziffer.')
+    if (list.some((p) => !p.items?.length)) throw new Error('Jedes Paket braucht mindestens eine Leistung.')
     const names = list.map((p) => p.name.trim().toLowerCase())
     if (new Set(names).size !== names.length) throw new Error('Zwei Pakete haben denselben Namen.')
     const clean = normalizePackages(list)

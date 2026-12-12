@@ -13,7 +13,7 @@
   <header class="align-{{design.headerAlign}}{{#unless design.headerLine}} noline{{/unless}}">
     <div class="brand">
       {{#if design.logo}}<img class="logo" src="{{design.logo}}" alt="" style="height: {{design.logoHeight}}mm">{{/if}}
-      <div><b>{{issuer.practice}}</b><span>{{issuer.name}} · {{issuer.role}}</span></div>
+      <div><b>{{issuer.practice}}</b>{{#if issuer.name}}<span class="who">{{issuer.name}}</span>{{/if}}{{#if issuer.role}}<span class="role">{{issuer.role}}</span>{{/if}}</div>
     </div>
     <div class="hdr-r">{{issuer.street}}<br>{{issuer.city}}{{#if issuer.phone}}<br>Tel. {{issuer.phone}}{{/if}}{{#if issuer.email}}<br>{{issuer.email}}{{/if}}</div>
   </header>
