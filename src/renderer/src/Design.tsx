@@ -3,7 +3,7 @@ import type { Invoice } from '../../core/types'
 import type { InvoiceSettings } from '../../main/db'
 import { formatInvoiceNumber, nextCounter } from '../../core/numbering'
 import { ACCENT_PRESETS, DEFAULT_ACCENT, normalizeHex } from '../../core/color'
-import { DEFAULT_DESIGN, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice, type HeaderAlign } from '../../core/design'
+import { DEFAULT_DESIGN, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, HEADER_ALIGNS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice } from '../../core/design'
 
 export const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number }[] = [
   { key: 'title', label: 'Überschrift mit Rechnungsnummer' },
@@ -155,7 +155,7 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
             </label>
           )}
           <div className="seg" role="radiogroup" aria-label="Ausrichtung">
-            {([['left', 'Praxis links'], ['center', 'Zentriert'], ['right', 'Praxis rechts']] as [HeaderAlign, string][]).map(([a, label]) => (
+            {HEADER_ALIGNS.map(({ value: a, label }) => (
               <button key={a} role="radio" aria-checked={design.headerAlign === a} className={design.headerAlign === a ? 'on' : ''} onClick={() => patch({ headerAlign: a })}>{label}</button>
             ))}
           </div>

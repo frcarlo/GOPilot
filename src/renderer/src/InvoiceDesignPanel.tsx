@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { Invoice } from '../../core/types'
 import { ACCENT_PRESETS } from '../../core/color'
-import { FONTS, TEXT_PLACEHOLDERS, type Design, type FontChoice, type InvoiceDesign } from '../../core/design'
+import { FONTS, HEADER_ALIGNS, TEXT_PLACEHOLDERS, type Design, type FontChoice, type HeaderAlign, type InvoiceDesign } from '../../core/design'
 import { TEXT_FIELDS, sizeOptions } from './Design'
 
 /** Anzahl der Abweichungen vom Standard (für Knopf und Kopfzeile). */
 export function designCount(o: InvoiceDesign | undefined): number {
   if (!o) return 0
-  return (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0) + (typeof o.showPeriod === 'boolean' ? 1 : 0)
+  return (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0) + (typeof o.showPeriod === 'boolean' ? 1 : 0) + (o.headerAlign ? 1 : 0)
     + Object.keys(o.columns ?? {}).length + Object.keys(o.texts ?? {}).length
 }
 
@@ -55,6 +55,12 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
             <select value={o.font ?? ''} disabled={dis} onChange={(e) => set({ font: (e.target.value || undefined) as FontChoice | undefined })}>
               <option value="">Standard ({FONTS[base.font].label})</option>
               {(Object.keys(FONTS) as FontChoice[]).map((f) => <option key={f} value={f}>{FONTS[f].label}</option>)}
+            </select>
+          </label>
+          <label>Briefkopf
+            <select value={o.headerAlign ?? ''} disabled={dis} onChange={(e) => set({ headerAlign: (e.target.value || undefined) as HeaderAlign | undefined })}>
+              <option value="">Standard ({HEADER_ALIGNS.find((a) => a.value === base.headerAlign)?.label})</option>
+              {HEADER_ALIGNS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
             </select>
           </label>
           <label>Überschrift „Rechnung“

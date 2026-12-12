@@ -22,6 +22,12 @@ header.align-right .hdr-r { text-align: left; }
 header.align-center { flex-direction: column; align-items: center; text-align: center; gap: 2mm; }
 header.align-center .brand { flex-direction: column; gap: 2mm; }
 header.align-center .hdr-r { text-align: center; }
+header.align-block-left, header.align-block-right { flex-direction: column; gap: 2mm; }
+header.align-block-left { align-items: flex-start; }
+header.align-block-left .hdr-r { text-align: left; }
+header.align-block-right { align-items: flex-end; text-align: right; }
+header.align-block-right .brand { flex-direction: row-reverse; text-align: right; }
+header.align-block-right .hdr-r { text-align: right; }
 
 .brand b { font-size: var(--practice-size, 1.3rem); line-height: 1.2; display: block; }
 .brand span, .muted { color: var(--muted); }

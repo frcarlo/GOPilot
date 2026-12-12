@@ -1,6 +1,16 @@
 /** Gestaltung der Rechnung: alle Einstellungen mit Standardwerten (= bisheriges Aussehen). */
 export type FontChoice = 'modern' | 'classic' | 'neutral'
-export type HeaderAlign = 'left' | 'center' | 'right'
+export type HeaderAlign = 'left' | 'center' | 'right' | 'block-left' | 'block-right'
+
+/** Anordnung des Briefkopfs: Praxisname und Adresse nebeneinander, zentriert oder als Block links/rechts. */
+export const HEADER_ALIGNS: { value: HeaderAlign; label: string }[] = [
+  { value: 'left', label: 'Praxis links' },
+  { value: 'right', label: 'Praxis rechts' },
+  { value: 'center', label: 'Zentriert' },
+  { value: 'block-left', label: 'Block links' },
+  { value: 'block-right', label: 'Block rechts' }
+]
+const isHeaderAlign = (v: unknown): v is HeaderAlign => HEADER_ALIGNS.some((a) => a.value === v)
 
 export interface DesignTexts {
   /** Überschrift, Standard „Rechnung {{nummer}}“ */
@@ -92,7 +102,7 @@ export function mergeDesign(raw: unknown): Design {
   const d = (raw && typeof raw === 'object' ? raw : {}) as Partial<Design>
   const font = d.font && d.font in FONTS ? d.font : DEFAULT_DESIGN.font
   const fontSize = FONT_SIZES.includes(Number(d.fontSize)) ? Number(d.fontSize) : DEFAULT_DESIGN.fontSize
-  const headerAlign = (['left', 'center', 'right'] as const).includes(d.headerAlign as HeaderAlign) ? d.headerAlign as HeaderAlign : 'left'
+  const headerAlign = isHeaderAlign(d.headerAlign) ? d.headerAlign : 'left'
   const logo = typeof d.logo === 'string' && /^data:image\/(png|jpeg|svg\+xml|webp);base64,/.test(d.logo) ? d.logo : ''
   const logoHeight = Math.min(30, Math.max(8, Number(d.logoHeight) || DEFAULT_DESIGN.logoHeight))
   const texts: Partial<DesignTexts> = {}
@@ -120,6 +130,7 @@ export interface InvoiceDesign {
   font?: FontChoice
   columns?: Partial<Design['columns']>
   girocode?: boolean
+  headerAlign?: HeaderAlign
   showPeriod?: boolean
   titleSize?: number
   practiceSize?: number
@@ -137,6 +148,7 @@ export function cleanInvoiceDesign(o: InvoiceDesign | undefined): InvoiceDesign 
   if (o.columns && Object.keys(o.columns).length) out.columns = { ...o.columns }
   if (typeof o.girocode === 'boolean') out.girocode = o.girocode
   if (typeof o.showPeriod === 'boolean') out.showPeriod = o.showPeriod
+  if (isHeaderAlign(o.headerAlign)) out.headerAlign = o.headerAlign
   const ts = headingSize(o.titleSize); if (ts) out.titleSize = ts
   const ps = headingSize(o.practiceSize); if (ps) out.practiceSize = ps
   const texts: Partial<DesignTexts> = {}
@@ -157,6 +169,7 @@ export function applyInvoiceDesign(base: Design, baseAccent: string, o?: Invoice
       font: o.font ?? base.font,
       girocode: o.girocode ?? base.girocode,
       showPeriod: o.showPeriod ?? base.showPeriod,
+      headerAlign: o.headerAlign ?? base.headerAlign,
       titleSize: o.titleSize ?? base.titleSize,
       practiceSize: o.practiceSize ?? base.practiceSize,
       columns: { ...base.columns, ...(o.columns ?? {}) },
