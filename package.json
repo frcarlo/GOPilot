@@ -1,7 +1,7 @@
 {
   "name": "gopilot",
   "productName": "GOPilot",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "GOPilot – Privatrechnungen nach GOP/GOÄ erstellen (Windows, Linux, macOS)",
   "main": "out/main/index.js",
   "private": true,
