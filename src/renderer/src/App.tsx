@@ -33,8 +33,8 @@ const statusLabel = (status: string, kind?: string) => (kind === 'storno' ? 'Sto
 
 const EMPTY_PREVIEW = `<!DOCTYPE html><html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;color:#5d6b6c;background:#e9eded"><div style="text-align:center;max-width:280px"><div style="font-size:32px;margin-bottom:8px">📄</div>Noch keine Positionen.<br>Füge links eine Position oder Sitzung hinzu, dann erscheint hier die Rechnung.</div></body></html>`
 
-/** Breite der Gestaltungs-Seitenleiste: mindestens 300 px, höchstens so viel, dass Formular (600) und Vorschau (240) neben Navigation (232) Platz behalten. */
-const clampPanel = (w: number) => Math.round(Math.min(Math.max(300, w), Math.max(300, window.innerWidth - 232 - 600 - 240)))
+/** Breite der Gestaltungs-Seitenleiste: mindestens 300 px, höchstens so viel, dass die Vorschau (mind. 480 px) neben der Navigation (232) lesbar bleibt. Das Formular ist im Gestaltungsmodus ausgeblendet. */
+const clampPanel = (w: number) => Math.round(Math.min(Math.max(300, w), Math.max(300, window.innerWidth - 232 - 480)))
 
 export function App() {
   const [tab, setTab] = useState<Tab>('invoice')
@@ -92,10 +92,10 @@ export function App() {
   useEffect(() => {
     const el = previewRef.current
     if (!el) return
-    const ro = new ResizeObserver(([e]) => setZoom(Math.min(1, e.contentRect.width / 850)))
+    const ro = new ResizeObserver(([e]) => setZoom(Math.min(1.4, e.contentRect.width / 850)))
     ro.observe(el)
     return () => ro.disconnect()
-  }, [inv?.id, tab])
+  }, [inv?.id, tab, showAll])
 
   const reloadCatalog = useCallback(() => { void window.api.listCatalog().then(setCatalog) }, [])
   const reloadList = useCallback(async () => {
@@ -346,7 +346,7 @@ export function App() {
           <InvoiceTable list={list} currentId={inv?.id} statusLabel={statusLabel} onOpen={(id) => void open(id, inv?.id === id)} onNew={newInvoice} onCopy={(id) => void copyInvoice(id)} />
         </main>
       ) : inv ? (
-        <main>
+        <main className={designOpen ? 'design-mode' : undefined}>
           <section className="editor">
             <header className="toolbar">
               <div className="title">
