@@ -178,6 +178,7 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
               <button key={a} role="radio" aria-checked={design.headerAlign === a} className={design.headerAlign === a ? 'on' : ''} onClick={() => patch({ headerAlign: a })}>{label}</button>
             ))}
           </div>
+          <Check label="Praxisname, Name und Berufsbezeichnung anzeigen (aus, wenn das Logo sie schon enthält)" checked={design.showBrandText} onChange={(v) => patch({ showBrandText: v })} />
           <Check label="Farbige Linie unter dem Briefkopf" checked={design.headerLine} onChange={(v) => patch({ headerLine: v })} />
         </fieldset>
 

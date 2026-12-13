@@ -35,6 +35,8 @@ export interface Design {
   girocode: boolean
   /** Zeile „Zeitraum“ im Infokasten */
   showPeriod: boolean
+  /** Textblock Praxisname/Name/Berufsbezeichnung im Briefkopf (aus, wenn das Logo ihn schon enthält) */
+  showBrandText: boolean
   /** Schriftgröße der Überschrift „Rechnung …“ in pt */
   titleSize: number
   /** Schriftgröße des Praxisnamens im Briefkopf in pt */
@@ -85,6 +87,7 @@ export const DEFAULT_DESIGN: Design = {
   footer: { practice: true, contact: true, bank: true, tax: true, pageNumbers: true },
   girocode: true,
   showPeriod: true,
+  showBrandText: true,
   titleSize: DEFAULT_HEADING_SIZE,
   practiceSize: DEFAULT_HEADING_SIZE,
   practiceWeight: 'bold',
@@ -128,6 +131,7 @@ export function mergeDesign(raw: unknown): Design {
     footer: { ...DEFAULT_DESIGN.footer, ...(d.footer ?? {}) },
     girocode: d.girocode ?? DEFAULT_DESIGN.girocode,
     showPeriod: d.showPeriod ?? DEFAULT_DESIGN.showPeriod,
+    showBrandText: d.showBrandText ?? DEFAULT_DESIGN.showBrandText,
     // Bisher 1,3 × Grundschrift: ältere Einstellungen behalten so ihr Aussehen.
     titleSize: headingSize(d.titleSize) ?? Math.round(fontSize * 1.3 * 2) / 2,
     practiceSize: headingSize(d.practiceSize) ?? Math.round(fontSize * 1.3 * 2) / 2,
@@ -148,6 +152,7 @@ export interface InvoiceDesign {
   girocode?: boolean
   headerAlign?: HeaderAlign
   showPeriod?: boolean
+  showBrandText?: boolean
   titleSize?: number
   practiceSize?: number
   practiceWeight?: FontWeight
@@ -166,6 +171,7 @@ export function cleanInvoiceDesign(o: InvoiceDesign | undefined): InvoiceDesign 
   if (o.columns && Object.keys(o.columns).length) out.columns = { ...o.columns }
   if (typeof o.girocode === 'boolean') out.girocode = o.girocode
   if (typeof o.showPeriod === 'boolean') out.showPeriod = o.showPeriod
+  if (typeof o.showBrandText === 'boolean') out.showBrandText = o.showBrandText
   if (isHeaderAlign(o.headerAlign)) out.headerAlign = o.headerAlign
   const ts = headingSize(o.titleSize); if (ts) out.titleSize = ts
   const ps = headingSize(o.practiceSize); if (ps) out.practiceSize = ps
@@ -189,6 +195,7 @@ export function applyInvoiceDesign(base: Design, baseAccent: string, o?: Invoice
       font: o.font ?? base.font,
       girocode: o.girocode ?? base.girocode,
       showPeriod: o.showPeriod ?? base.showPeriod,
+      showBrandText: o.showBrandText ?? base.showBrandText,
       headerAlign: o.headerAlign ?? base.headerAlign,
       titleSize: o.titleSize ?? base.titleSize,
       practiceSize: o.practiceSize ?? base.practiceSize,

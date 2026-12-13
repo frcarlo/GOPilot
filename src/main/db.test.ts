@@ -484,6 +484,26 @@ describe('Schriftstärke im Briefkopf', () => {
   })
 })
 
+describe('Praxistext im Briefkopf ausblenden', () => {
+  it('Standard sichtbar, in Gestaltung und pro Rechnung ausblendbar; Adresse bleibt', async () => {
+    const { loadLayout } = await import('../core/layout')
+    const { renderInvoiceHtml } = await import('../core/render')
+    const layout = loadLayout(join(__dirname, '../../layouts/modern'))
+    const repo = new Repo(':memory:', undefined, { demo: true })
+    const id = repo.listInvoices()[0].id
+    let inv = repo.getInvoice(id)
+    expect(await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))).toContain('<span class="who')
+    repo.setDesign({ ...repo.getDesign(), showBrandText: false })
+    let html = await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))
+    expect(html).not.toContain('<span class="who')
+    expect(html).toContain('<div class="hdr-r">')
+    repo.updateDraft({ ...inv, design: { showBrandText: true } })
+    inv = repo.getInvoice(id)
+    expect(await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))).toContain('<span class="who')
+    repo.close()
+  })
+})
+
 describe('Rechnungsnummer von Hand', () => {
   it('ändert die Nummer im Entwurf, prüft Duplikate und zählt sinnvoll weiter', async () => {
     const { parseCounter } = await import('../core/numbering')
