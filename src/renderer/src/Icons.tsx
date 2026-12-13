@@ -6,6 +6,7 @@ export const IconSettings = () => <svg {...P}><circle cx="12" cy="8" r="3.5" /><
 export const IconDesign = () => <svg {...P}><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.7-1.3-.7-2.1 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4c0-4.4-4-8.8-9-8.8z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10.5" cy="7" r="1" /><circle cx="15" cy="7.5" r="1" /></svg>
 export const IconLock = () => <svg {...P}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
 export const IconPlus = () => <svg {...P} width={16} height={16}><path d="M12 5v14M5 12h14" /></svg>
+export const IconPrint = () => <svg {...P} width={16} height={16}><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z" /></svg>
 export const IconPdf = () => <svg {...P} width={16} height={16}><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
 export const IconTrash = () => <svg {...P} width={15} height={15}><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" /></svg>
 export const IconCheck = () => <svg {...P} width={16} height={16}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>

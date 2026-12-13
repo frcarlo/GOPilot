@@ -18,7 +18,7 @@ import { Design } from './Design'
 import { Security } from './Security'
 import { useAccent, useTheme, type ThemeMode } from './theme'
 import { About } from './About'
-import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash, IconArchive, IconCopy, LogoMark } from './Icons'
+import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash, IconArchive, IconCopy, IconPrint, LogoMark } from './Icons'
 
 type Tab = 'invoice' | 'catalog' | 'settings' | 'design' | 'security'
 
@@ -190,6 +190,14 @@ export function App() {
       if (path) notify(true, `PDF gespeichert: ${path}`)
     } catch (e) { notify(false, cleanError(e)) }
   }
+  const print = async () => {
+    if (!inv) return
+    const lines = inv.lines.filter((l) => l.fixedCents != null || (l.points != null && !!l.factor))
+    if (lines.length === 0) return notify(false, 'Keine vollständigen Positionen zum Drucken.')
+    try {
+      if (await window.api.printInvoice({ ...inv, lines })) notify(true, `Rechnung ${inv.number} an den Drucker gesendet`)
+    } catch (e) { notify(false, cleanError(e)) }
+  }
   const run = async (fn: () => Promise<void>) => { try { await fn() } catch (e) { notify(false, cleanError(e)) } }
   const finalize = () => run(async () => {
     if (!inv) return
@@ -274,13 +282,16 @@ export function App() {
   // Der Entwurf bleibt beim Tabwechsel erhalten, daher keine Rückfrage nötig.
   const switchTab = (t: Tab) => { setTab(t); setShowAll(false); if (needsSetup) void checkSetup() }
 
-  // Strg+S / Cmd+S speichert.
+  // Strg+S / Cmd+S speichert, Strg+P / Cmd+P druckt.
   const saveRef = useRef(save)
   saveRef.current = save
+  const printRef = useRef(print)
+  printRef.current = print
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void saveRef.current() }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); void newRef.current() }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void printRef.current() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -381,6 +392,7 @@ export function App() {
                 {editable ? (
                   <>
                     <button onClick={save} disabled={!dirty || !!numberErr} title="Speichern (Strg+S)">Speichern</button>
+                    <button onClick={print} disabled={inv.lines.length === 0} title="Drucken (Strg+P)"><IconPrint />Drucken</button>
                     <button onClick={pdf} disabled={inv.lines.length === 0} title="Vorschau-PDF speichern (Entwurf)"><IconPdf />PDF</button>
                     <button onClick={() => copyInvoice()} title="Klonen: neuer Entwurf mit gleichem Empfänger und Positionen"><IconCopy />Duplizieren</button>
                     <button className="danger-ghost" onClick={deleteInvoice} title="Entwurf endgültig löschen"><IconTrash />Löschen</button>
@@ -395,6 +407,7 @@ export function App() {
                     )}
                     <button onClick={toggleArchived} title={inv.archived ? 'Wieder in der Übersicht anzeigen' : 'Aus der Übersicht ausblenden, bleibt aufbewahrt'}><IconArchive />{inv.archived ? 'Zurückholen' : 'Archivieren'}</button>
                     <button className="danger-ghost" onClick={deleteInvoice} title="Rechnung endgültig löschen (Aufbewahrungspflicht beachten)"><IconTrash />Löschen</button>
+                    <button onClick={print} title="Drucken (Strg+P)"><IconPrint />Drucken</button>
                     <button className="primary" onClick={openPdf}><IconPdf />PDF öffnen</button>
                   </>
                 )}

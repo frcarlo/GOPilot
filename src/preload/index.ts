@@ -44,6 +44,7 @@ const api = {
   importCatalog: (): Promise<number> => ipcRenderer.invoke('catalog:import'),
   listLayouts: (): Promise<{ id: string; name: string }[]> => ipcRenderer.invoke('layouts:list'),
   renderHtml: (inv: Invoice): Promise<string> => ipcRenderer.invoke('render:html', inv),
+  printInvoice: (inv: Invoice): Promise<boolean> => ipcRenderer.invoke('invoice:print', inv),
   savePdf: (inv: Invoice): Promise<string | null> => ipcRenderer.invoke('pdf:save', inv),
   openPath: (p: string): Promise<string> => ipcRenderer.invoke('shell:open', p),
   appInfo: (): Promise<{ version: string; electron: string; chrome: string; node: string; platform: string; repo: string; dataDir: string }> => ipcRenderer.invoke('app:info'),

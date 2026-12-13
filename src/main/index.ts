@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { Repo } from './db'
 import { KeyStore } from './keystore'
 import { decFile, encFile, isEncFile, makeBackup, readBackup } from './crypto'
-import { exportPdf } from './pdf'
+import { exportPdf, printHtml } from './pdf'
 import { listLayouts, type LoadedLayout } from '../core/layout'
 import { renderInvoiceHtml } from '../core/render'
 import { parseCatalogCsv } from '../core/catalog'
@@ -232,6 +232,8 @@ function registerIpc(): void {
   ipcMain.handle('layout:texts', () => layoutFor('modern').config.texts ?? {})
   ipcMain.handle('layouts:list', () => layouts().map((l) => ({ id: l.config.id, name: l.config.name })))
   ipcMain.handle('render:html', (_e, inv: Invoice) => renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))
+  ipcMain.handle('invoice:print', async (_e, inv: Invoice) =>
+    printHtml(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv))))
   ipcMain.handle('pdf:save', async (_e, inv: Invoice) => {
     const res = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), fileName(inv)), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (res.canceled || !res.filePath) return null
