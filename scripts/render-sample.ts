@@ -5,7 +5,7 @@ import { Repo } from '../src/main/db'
 import { loadLayout } from '../src/core/layout'
 import { renderInvoiceHtml } from '../src/core/render'
 
-const repo = new Repo(':memory:')
+const repo = new Repo(':memory:', undefined, { demo: true })
 const inv = repo.getInvoice(repo.listInvoices()[0].id)
 const layout = loadLayout(join(process.cwd(), 'layouts', 'modern'))
 renderInvoiceHtml(inv, layout).then((html) => {
