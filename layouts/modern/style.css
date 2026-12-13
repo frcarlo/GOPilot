@@ -60,6 +60,8 @@ td:nth-child(2) { width: 13mm; color: var(--muted); }
 th.num { text-align: right; }
 .just { font-size: 0.85rem; color: var(--muted); }
 tr, .keep, .pay, .close { break-inside: avoid; }
+/* Zahlungsblock und Gruß bleiben zusammen: nie nur der Gruß allein auf der letzten Seite. */
+.tail { break-inside: avoid; }
 .sum { margin-left: auto; width: 75mm; margin-top: 3mm; border-top: 1pt solid var(--ink); }
 .sum div { display: flex; justify-content: space-between; padding: 1.4mm 2mm; }
 .sum .tot { background: var(--accent); color: #fff; font-weight: 700; font-size: 1.2rem; border-radius: 1.5mm; padding: 2.5mm 2mm; }
@@ -71,6 +73,17 @@ tr, .keep, .pay, .close { break-inside: avoid; }
 .pay .hint { color: var(--muted); font-size: 0.85rem; margin: 0; }
 .close { margin-top: 8mm; }
 .close .sig { margin-top: 12mm; font-weight: 600; }
+/* Engere Abstände, wenn die Rechnung sonst knapp auf eine zweite Seite umbricht (wird automatisch gesetzt). */
+body.compact .top { margin-top: 3mm; }
+body.compact h1 { margin-top: 4mm; }
+body.compact .diagnosis { margin: 2mm 0 1mm; }
+body.compact .salutation { margin: 2mm 0 1mm; }
+body.compact .sub { margin-bottom: 4mm; }
+body.compact .sum { margin-top: 2mm; }
+body.compact .pay { margin-top: 5mm; padding: 3mm 5mm; }
+body.compact .pay p { margin-bottom: .8mm; }
+body.compact .close { margin-top: 5mm; }
+body.compact .close .sig { margin-top: 8mm; }
 footer { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); border-top: .5pt solid var(--line); padding-top: 2mm; }
 footer b { color: var(--ink); font-weight: 600; }
 

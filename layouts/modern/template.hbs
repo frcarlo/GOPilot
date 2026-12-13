@@ -69,6 +69,7 @@
     {{#unless totals.vatRate}}{{#show blocks.taxNote}}<p class="note">{{texts.taxNote}}</p>{{/show}}{{/unless}}
   </div>
 
+  <div class="tail">
   {{#if isStorno}}
   <div class="pay"><div><p><b>Bitte keine Zahlung leisten.</b></p><p>Bereits gezahlte Beträge zur Rechnung {{invoice.refNumber}} werden erstattet.</p></div></div>
   {{else}}{{#show blocks.payment}}
@@ -86,6 +87,7 @@
   {{/show}}{{/if}}
 
   <div class="close">{{texts.closing}}<div class="sig">{{issuer.name}}</div><div class="muted">{{issuer.role}}</div></div>
+  </div>
 
   <footer>
     {{#if design.footer.practice}}<div><b>{{issuer.practice}}</b><br>{{issuer.name}}<br>{{issuer.street}}, {{issuer.city}}</div>{{/if}}

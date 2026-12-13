@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { Repo } from './db'
 import { KeyStore } from './keystore'
 import { decFile, encFile, isEncFile, makeBackup, readBackup } from './crypto'
-import { exportPdf, printHtml } from './pdf'
+import { fitPdf, printHtml } from './pdf'
 import { listLayouts, type LoadedLayout } from '../core/layout'
 import { renderInvoiceHtml } from '../core/render'
 import { parseCatalogCsv } from '../core/catalog'
@@ -58,7 +58,7 @@ const fileName = (inv: Invoice) => `${inv.kind === 'storno' ? 'Storno_' : ''}${i
 async function archivePdf(id: number): Promise<string> {
   const inv = R().getInvoice(id)
   const path = join(archiveDir(inv.date.slice(0, 4)), archiveName(inv))
-  const pdf = await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))
+  const { pdf } = await fitPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))
   writeFileSync(path, encFile(keys.key!, pdf))
   R().setPdfPath(id, path)
   return path
@@ -233,12 +233,12 @@ function registerIpc(): void {
   ipcMain.handle('layouts:list', () => layouts().map((l) => ({ id: l.config.id, name: l.config.name })))
   ipcMain.handle('render:html', (_e, inv: Invoice) => renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))
   ipcMain.handle('invoice:print', async (_e, inv: Invoice) =>
-    printHtml(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv))))
+    printHtml((await fitPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))).html))
   ipcMain.handle('pdf:save', async (_e, inv: Invoice) => {
     const res = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), fileName(inv)), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (res.canceled || !res.filePath) return null
     const html = await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv))
-    writeFileSync(res.filePath, await exportPdf(html))
+    writeFileSync(res.filePath, (await fitPdf(html)).pdf)
     return res.filePath
   })
   ipcMain.handle('security:status', () => ({ ...keys.status(), locked: !repo }))
@@ -302,7 +302,7 @@ async function smokeTest(outDir: string): Promise<void> {
   await new Promise((r) => setTimeout(r, 2500))
   writeFileSync(join(outDir, 'fenster.png'), (await win!.webContents.capturePage()).toPNG())
   const inv = R().getInvoice(R().listInvoices()[0].id)
-  writeFileSync(join(outDir, 'rechnung.pdf'), await exportPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv))))
+  writeFileSync(join(outDir, 'rechnung.pdf'), (await fitPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))).pdf)
   app.quit()
 }
 
