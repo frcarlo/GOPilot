@@ -4,7 +4,7 @@ import type { InvoiceSettings } from '../../main/db'
 import { formatInvoiceNumber, nextCounter } from '../../core/numbering'
 import { ACCENT_PRESETS, DEFAULT_ACCENT, accentPalette, normalizeHex } from '../../core/color'
 import { PALETTES, type Palette, type ThemeMode } from './theme'
-import { DEFAULT_DESIGN, FONT_WEIGHTS, type FontWeight, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, HEADER_ALIGNS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice } from '../../core/design'
+import { DEFAULT_DESIGN, SMALL_SIZES, FONT_WEIGHTS, type FontWeight, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, HEADER_ALIGNS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice } from '../../core/design'
 
 export const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number }[] = [
   { key: 'title', label: 'Überschrift mit Rechnungsnummer' },
@@ -196,6 +196,21 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           <label className="short">Name Schriftstärke
             <select value={design.nameWeight} onChange={(e) => patch({ nameWeight: e.target.value as FontWeight })}>
               {FONT_WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+            </select>
+          </label>
+          <label className="short">Berufsbezeichnung Schriftstärke
+            <select value={design.roleWeight} onChange={(e) => patch({ roleWeight: e.target.value as FontWeight })}>
+              {FONT_WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+            </select>
+          </label>
+          <label className="short">Absenderzeile über der Anschrift
+            <select value={design.senderSize} onChange={(e) => patch({ senderSize: Number(e.target.value) })}>
+              {SMALL_SIZES.map((s) => <option key={s} value={s}>{String(s).replace('.', ',')} pt{s === DEFAULT_DESIGN.senderSize ? ' (Standard)' : ''}</option>)}
+            </select>
+          </label>
+          <label className="short">Fußzeile
+            <select value={design.footerSize} onChange={(e) => patch({ footerSize: Number(e.target.value) })}>
+              {SMALL_SIZES.map((s) => <option key={s} value={s}>{String(s).replace('.', ',')} pt{s === DEFAULT_DESIGN.footerSize ? ' (Standard)' : ''}</option>)}
             </select>
           </label>
         </fieldset>

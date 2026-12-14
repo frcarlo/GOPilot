@@ -44,6 +44,10 @@ export interface Design {
   /** Schriftstärke von Praxisname und Behandlername im Briefkopf */
   practiceWeight: FontWeight
   nameWeight: FontWeight
+  roleWeight: FontWeight
+  /** Schriftgröße der Absenderzeile über der Anschrift und der Fußzeile in pt */
+  senderSize: number
+  footerSize: number
   /** Anschrift im Fenster verschieben (mm), positiv = nach rechts bzw. unten */
   addressOffset: { x: number; y: number }
   texts: Partial<DesignTexts>
@@ -60,6 +64,10 @@ export const FONT_SIZES = [9, 9.5, 10, 10.5, 11]
 /** Wählbare Größen für Überschrift und Praxisname (pt). */
 export const HEADING_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24]
 export const DEFAULT_HEADING_SIZE = 13
+
+/** Wählbare Größen für Absenderzeile und Fußzeile (pt). */
+export const SMALL_SIZES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10]
+export const smallSize = (v: unknown): number | undefined => { const n = Number(v); return Number.isFinite(n) && n >= 5 && n <= 12 ? Math.round(n * 2) / 2 : undefined }
 
 export type FontWeight = 'normal' | 'semibold' | 'bold'
 export const FONT_WEIGHTS: { value: FontWeight; label: string; css: number }[] = [
@@ -92,6 +100,9 @@ export const DEFAULT_DESIGN: Design = {
   practiceSize: DEFAULT_HEADING_SIZE,
   practiceWeight: 'bold',
   nameWeight: 'normal',
+  roleWeight: 'normal',
+  senderSize: 8,
+  footerSize: 7.5,
   addressOffset: { x: 0, y: 0 },
   texts: {}
 }
@@ -99,7 +110,7 @@ export const DEFAULT_DESIGN: Design = {
 /** Platzhalter, die in Textbausteinen erlaubt sind. */
 export const TEXT_PLACEHOLDERS: { key: string; hint: string }[] = [
   { key: 'briefanrede', hint: 'Sehr geehrte Frau Mustermann' },
-  { key: 'leistungen', hint: 'die folgende Leistung / die folgenden Leistungen' },
+  { key: 'leistungen', hint: 'die Leistung / die Leistungen' },
   { key: 'anrede', hint: 'Frau / Herr' },
   { key: 'titel', hint: 'Dr., Prof. Dr. …' },
   { key: 'vorname', hint: 'Vorname' },
@@ -137,6 +148,9 @@ export function mergeDesign(raw: unknown): Design {
     practiceSize: headingSize(d.practiceSize) ?? Math.round(fontSize * 1.3 * 2) / 2,
     practiceWeight: isFontWeight(d.practiceWeight) ? d.practiceWeight : DEFAULT_DESIGN.practiceWeight,
     nameWeight: isFontWeight(d.nameWeight) ? d.nameWeight : DEFAULT_DESIGN.nameWeight,
+    roleWeight: isFontWeight(d.roleWeight) ? d.roleWeight : DEFAULT_DESIGN.roleWeight,
+    senderSize: smallSize(d.senderSize) ?? DEFAULT_DESIGN.senderSize,
+    footerSize: smallSize(d.footerSize) ?? DEFAULT_DESIGN.footerSize,
     addressOffset: { x: clampMm(d.addressOffset?.x), y: clampMm(d.addressOffset?.y) },
     texts
   }
@@ -157,6 +171,7 @@ export interface InvoiceDesign {
   practiceSize?: number
   practiceWeight?: FontWeight
   nameWeight?: FontWeight
+  roleWeight?: FontWeight
   texts?: Partial<DesignTexts>
   accent?: string
   /** vollständige Gestaltung zum Zeitpunkt des Abschließens */
@@ -177,6 +192,7 @@ export function cleanInvoiceDesign(o: InvoiceDesign | undefined): InvoiceDesign 
   const ps = headingSize(o.practiceSize); if (ps) out.practiceSize = ps
   if (isFontWeight(o.practiceWeight)) out.practiceWeight = o.practiceWeight
   if (isFontWeight(o.nameWeight)) out.nameWeight = o.nameWeight
+  if (isFontWeight(o.roleWeight)) out.roleWeight = o.roleWeight
   const texts: Partial<DesignTexts> = {}
   for (const [k, v] of Object.entries(o.texts ?? {})) if (typeof v === 'string' && v.trim()) texts[k as keyof DesignTexts] = v
   if (Object.keys(texts).length) out.texts = texts
@@ -201,6 +217,7 @@ export function applyInvoiceDesign(base: Design, baseAccent: string, o?: Invoice
       practiceSize: o.practiceSize ?? base.practiceSize,
       practiceWeight: o.practiceWeight ?? base.practiceWeight,
       nameWeight: o.nameWeight ?? base.nameWeight,
+      roleWeight: o.roleWeight ?? base.roleWeight,
       columns: { ...base.columns, ...(o.columns ?? {}) },
       texts: { ...base.texts, ...(o.texts ?? {}) }
     }),

@@ -24,7 +24,7 @@ export function cssString(lines: string[]): string {
 }
 
 /** Seitenfuß als @page-Randboxen: wiederholt sich auf jeder Seite, mit Seitenzahl. */
-export function pageFooterCss(i: Invoice['issuer'], footer: Design['footer'] = DEFAULT_DESIGN.footer, family = 'Source Sans 3'): string {
+export function pageFooterCss(i: Invoice['issuer'], footer: Design['footer'] = DEFAULT_DESIGN.footer, family = 'Source Sans 3', size = DEFAULT_DESIGN.footerSize): string {
   const contact = [i.phone && `Tel. ${i.phone}`, i.fax && `Fax ${i.fax}`].filter(Boolean).join(' · ')
   const parts: string[][] = []
   if (footer.practice) parts.push([i.practice, i.name, `${i.street}, ${i.city}`])
@@ -32,7 +32,7 @@ export function pageFooterCss(i: Invoice['issuer'], footer: Design['footer'] = D
   if (footer.tax) parts.push([`Steuernr. ${i.taxNo}`, `BSNR ${i.bsnr} · LANR ${i.lanr}`])
   const page = footer.pageNumbers ? " 'Seite ' counter(page) ' von ' counter(pages)" : ''
   if (!parts.length && !page) return ''
-  const box = `white-space: pre; font: 7.5pt/1.45 '${family}', sans-serif; color: var(--muted); vertical-align: top; padding-top: 3mm; border-top: .5pt solid var(--line); margin-bottom: 10mm;`
+  const box = `white-space: pre; font: ${size}pt/1.45 '${family}', sans-serif; color: var(--muted); vertical-align: top; padding-top: 3mm; border-top: .5pt solid var(--line); margin-bottom: 10mm;`
   const [l, c, r] = [parts[0], parts[1], parts[2]]
   const rules: string[] = []
   if (l) rules.push(`  @bottom-left { content: ${cssString(l)}; ${box} }`)
@@ -66,7 +66,7 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
     betrag: formatEur(totals.totalCents),
     faellig: formatDate(totals.dueDate),
     zahlungsziel: String(invoice.dueDays),
-    leistungen: totals.lineCount === 1 ? 'die folgende Leistung' : 'die folgenden Leistungen'
+    leistungen: totals.lineCount === 1 ? 'die Leistung' : 'die Leistungen'
   }
   const texts = Object.fromEntries(
     Object.entries({ ...(layout.config.texts ?? {}), ...design.texts }).map(([k, v]) => [k, fillText(v, vars)])
@@ -80,10 +80,10 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
   const template = hb.compile(layout.template, { strict: false })
   const family = FONTS[design.font].family
   const pal = opts.accent ? accentPalette(opts.accent).pdf : null
-  const vars2 = `--font:'${family}';--base-size:${design.fontSize}pt;--addr-x:${design.addressOffset.x}mm;--title-size:${design.titleSize}pt;--practice-size:${design.practiceSize}pt;--practice-weight:${weightCss(design.practiceWeight)};--name-weight:${weightCss(design.nameWeight)};--addr-y:${design.addressOffset.y}mm;` + (pal ? `--accent:${pal.accent};--tint:${pal.tint};` : '')
+  const vars2 = `--font:'${family}';--base-size:${design.fontSize}pt;--addr-x:${design.addressOffset.x}mm;--title-size:${design.titleSize}pt;--practice-size:${design.practiceSize}pt;--practice-weight:${weightCss(design.practiceWeight)};--name-weight:${weightCss(design.nameWeight)};--role-weight:${weightCss(design.roleWeight)};--sender-size:${design.senderSize}pt;--footer-size:${design.footerSize}pt;--addr-y:${design.addressOffset.y}mm;` + (pal ? `--accent:${pal.accent};--tint:${pal.tint};` : '')
   return template({
     css: `${layout.fontFaces?.[family] ?? ''}${layout.css}\n:root{${vars2}}`,
-    pageCss: pageFooterCss(issuer, design.footer, family),
+    pageCss: pageFooterCss(issuer, design.footer, family, design.footerSize),
     blocks: layout.config.blocks,
     design,
     invoice,

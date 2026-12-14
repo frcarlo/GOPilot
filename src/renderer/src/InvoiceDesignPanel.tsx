@@ -7,7 +7,7 @@ import { TEXT_FIELDS, sizeOptions } from './Design'
 /** Anzahl der Abweichungen vom Standard (für Knopf und Kopfzeile). */
 export function designCount(o: InvoiceDesign | undefined): number {
   if (!o) return 0
-  return (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (o.practiceWeight ? 1 : 0) + (o.nameWeight ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0) + (typeof o.showPeriod === 'boolean' ? 1 : 0) + (typeof o.showBrandText === 'boolean' ? 1 : 0) + (o.headerAlign ? 1 : 0)
+  return (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (o.practiceWeight ? 1 : 0) + (o.nameWeight ? 1 : 0) + (o.roleWeight ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0) + (typeof o.showPeriod === 'boolean' ? 1 : 0) + (typeof o.showBrandText === 'boolean' ? 1 : 0) + (o.headerAlign ? 1 : 0)
     + Object.keys(o.columns ?? {}).length + Object.keys(o.texts ?? {}).length
 }
 
@@ -84,6 +84,12 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
           <label>Name Stärke
             <select value={o.nameWeight ?? ''} disabled={dis} onChange={(e) => set({ nameWeight: (e.target.value || undefined) as FontWeight | undefined })}>
               <option value="">Standard ({FONT_WEIGHTS.find((w) => w.value === base.nameWeight)?.label})</option>
+              {FONT_WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+            </select>
+          </label>
+          <label>Berufsbezeichnung Stärke
+            <select value={o.roleWeight ?? ''} disabled={dis} onChange={(e) => set({ roleWeight: (e.target.value || undefined) as FontWeight | undefined })}>
+              <option value="">Standard ({FONT_WEIGHTS.find((w) => w.value === base.roleWeight)?.label})</option>
               {FONT_WEIGHTS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
             </select>
           </label>
