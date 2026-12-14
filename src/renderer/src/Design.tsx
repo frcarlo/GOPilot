@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Invoice } from '../../core/types'
 import type { InvoiceSettings } from '../../main/db'
 import { formatInvoiceNumber, nextCounter } from '../../core/numbering'
-import { ACCENT_PRESETS, DEFAULT_ACCENT, normalizeHex } from '../../core/color'
+import { ACCENT_PRESETS, DEFAULT_ACCENT, accentPalette, normalizeHex } from '../../core/color'
 import { PALETTES, type Palette, type ThemeMode } from './theme'
 import { DEFAULT_DESIGN, FONT_WEIGHTS, type FontWeight, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, HEADER_ALIGNS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice } from '../../core/design'
 
@@ -37,6 +37,9 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [html, setHtml] = useState('')
   const saveTimer = useRef<number | undefined>(undefined)
+  // Miniaturen zeigen die Primärfarbe so, wie die App sie hell bzw. dunkel tatsächlich rendert.
+  const { light: { accent: miniLight }, dark: { accent: miniDark } } = accentPalette(props.accent ?? DEFAULT_ACCENT)
+  const miniAccent = { light: miniLight, dark: miniDark }
 
   useEffect(() => {
     void window.api.getDesign().then(setDesign)
@@ -104,17 +107,20 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           <p className="muted">Gilt nur für die App, nicht für Rechnungen und PDFs. Die Akzentfarbe stellst du darunter bei „Farbe“ ein, sie gilt für App und Rechnung.</p>
           <div className="mode-seg" role="radiogroup" aria-label="Hell oder dunkel">
             {([['system', 'Wie System'], ['light', 'Hell'], ['dark', 'Dunkel']] as [ThemeMode, string][]).map(([m, label]) => (
-              <button key={m} role="radio" aria-checked={props.theme === m} className={props.theme === m ? 'on' : ''} onClick={() => props.onTheme(m)}>{label}</button>
+              <label key={m} className={props.theme === m ? 'on' : ''}>
+                <input type="radio" className="radio-sr" name="ui-mode" value={m} checked={props.theme === m} onChange={() => props.onTheme(m)} />{label}
+              </label>
             ))}
           </div>
           <div className="palettes" role="radiogroup" aria-label="Farbschema">
             {PALETTES.map((p) => (
-              <button key={p.id} role="radio" aria-checked={props.palette === p.id} className={`palette-card${props.palette === p.id ? ' on' : ''}`} onClick={() => props.onPalette(p.id)}>
+              <label key={p.id} className={`palette-card${props.palette === p.id ? ' on' : ''}`}>
+                <input type="radio" className="radio-sr" name="ui-palette" value={p.id} checked={props.palette === p.id} onChange={() => props.onPalette(p.id)} />
                 <span className="pv" aria-hidden="true">
                   {[p.light, p.dark].map(([bg, side, line, ink], k) => (
                     <span key={k} className="mini" style={{ background: bg, borderColor: line, color: ink }}>
                       <span className="mini-side" style={{ background: side, borderColor: line }}>
-                        <i className="mini-btn" style={{ background: props.accent ?? DEFAULT_ACCENT }} />
+                        <i className="mini-btn" style={{ background: k ? miniAccent.dark : miniAccent.light }} />
                         <i className="mini-nav" style={{ background: ink }} /><i className="mini-nav" style={{ background: ink }} /><i className="mini-nav" style={{ background: ink }} />
                       </span>
                       <span className="mini-main">
@@ -122,13 +128,13 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
                         <span className="mini-card" style={{ borderColor: line, background: k ? side : bg }}>
                           <i className="mini-line" style={{ background: ink }} /><i className="mini-line short" style={{ background: ink }} />
                         </span>
-                        <i className="mini-acc" style={{ background: props.accent ?? DEFAULT_ACCENT }} />
+                        <i className="mini-acc" style={{ background: k ? miniAccent.dark : miniAccent.light }} />
                       </span>
                     </span>
                   ))}
                 </span>
                 <b>{p.name}</b><small>{p.hint}</small>
-              </button>
+              </label>
             ))}
           </div>
         </fieldset>
@@ -137,9 +143,9 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           <legend>Farbe</legend>
           <div className="swatches" role="radiogroup" aria-label="Farbvorschläge">
             {ACCENT_PRESETS.map((p) => (
-              <button key={p.hex} role="radio" aria-checked={props.accent === p.hex} title={p.name}
-                className={`swatch${props.accent === p.hex ? ' on' : ''}`} style={{ background: p.hex }}
-                onClick={() => void props.onAccent(p.hex)}><span>{p.name}</span></button>
+              <label key={p.hex} title={p.name} className={`swatch${props.accent === p.hex ? ' on' : ''}`} style={{ background: p.hex }}>
+                <input type="radio" className="radio-sr" name="accent-preset" value={p.hex} checked={props.accent === p.hex} onChange={() => void props.onAccent(p.hex)} /><span>{p.name}</span>
+              </label>
             ))}
           </div>
           <div className="color-row">
@@ -161,9 +167,10 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           <legend>Schrift</legend>
           <div className="choice-row" role="radiogroup" aria-label="Schrift">
             {(Object.keys(FONTS) as FontChoice[]).map((f) => (
-              <button key={f} role="radio" aria-checked={design.font === f} className={`choice${design.font === f ? ' on' : ''}`} onClick={() => patch({ font: f })}>
+              <label key={f} className={`choice${design.font === f ? ' on' : ''}`}>
+                <input type="radio" className="radio-sr" name="design-font" value={f} checked={design.font === f} onChange={() => patch({ font: f })} />
                 <b>{FONTS[f].label}</b><small>{FONTS[f].hint}</small>
-              </button>
+              </label>
             ))}
           </div>
           <label className="short">Schriftgröße
@@ -210,7 +217,9 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           )}
           <div className="seg" role="radiogroup" aria-label="Ausrichtung">
             {HEADER_ALIGNS.map(({ value: a, label }) => (
-              <button key={a} role="radio" aria-checked={design.headerAlign === a} className={design.headerAlign === a ? 'on' : ''} onClick={() => patch({ headerAlign: a })}>{label}</button>
+              <label key={a} className={design.headerAlign === a ? 'on' : ''}>
+                <input type="radio" className="radio-sr" name="header-align" value={a} checked={design.headerAlign === a} onChange={() => patch({ headerAlign: a })} />{label}
+              </label>
             ))}
           </div>
           <Check label="Praxisname, Name und Berufsbezeichnung anzeigen (aus, wenn das Logo sie schon enthält)" checked={design.showBrandText} onChange={(v) => patch({ showBrandText: v })} />

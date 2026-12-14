@@ -44,16 +44,24 @@ export const PALETTES: { id: Palette; name: string; hint: string; light: Swatch;
   { id: 'wald', name: 'Wald', hint: 'Ruhiges Grün', light: ['#fcfdfb', '#f1f5ef', '#dbe4d6', '#1c261e'], dark: ['#131a15', '#19221b', '#2c3a2f', '#e4ece4'] }
 ]
 
+/** Gespeichertes Farbschema; unbekannte oder fehlende Werte ergeben "standard". */
+export function storedPalette(): Palette {
+  const v = localStorage.getItem(PKEY) as Palette | null
+  return v && PALETTES.some((x) => x.id === v) ? v : 'standard'
+}
+
+/** Setzt data-palette am Wurzelelement ("standard" braucht keins). */
+export function applyPalette(p: Palette) {
+  if (p === 'standard') delete document.documentElement.dataset.palette
+  else document.documentElement.dataset.palette = p
+}
+
 /** Farbschema der Oberfläche, in localStorage gespeichert und als data-palette gesetzt. */
 export function usePalette(): [Palette, (p: Palette) => void] {
-  const [p, setP] = useState<Palette>(() => {
-    const v = localStorage.getItem(PKEY) as Palette | null
-    return v && PALETTES.some((x) => x.id === v) ? v : 'standard'
-  })
+  const [p, setP] = useState<Palette>(storedPalette)
   useEffect(() => {
     localStorage.setItem(PKEY, p)
-    if (p === 'standard') delete document.documentElement.dataset.palette
-    else document.documentElement.dataset.palette = p
+    applyPalette(p)
   }, [p])
   return [p, setP]
 }
