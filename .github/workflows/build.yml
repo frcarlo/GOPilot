@@ -17,6 +17,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Release per Hand: nie ein bestehendes Release überschreiben.
+      - name: Release-Version noch frei?
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          if gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::$TAG gibt es schon. Bitte zuerst die Version in package.json erhöhen."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 24
