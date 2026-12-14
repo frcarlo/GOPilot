@@ -32,13 +32,16 @@ export type Palette = 'standard' | 'graphit' | 'nord' | 'sand' | 'pflaume' | 'wa
 const PKEY = 'gopilot.palette'
 
 /** Farbschemata der Oberfläche (Hintergründe, Flächen, Linien); die Primärfarbe bleibt eigene Wahl. */
-export const PALETTES: { id: Palette; name: string; hint: string; light: [string, string, string]; dark: [string, string, string] }[] = [
-  { id: 'standard', name: 'Standard', hint: 'Grau mit Petrol-Hauch', light: ['#ffffff', '#f5f7f7', '#dde3e3'], dark: ['#121a1b', '#172122', '#2a3738'] },
-  { id: 'graphit', name: 'Graphit', hint: 'Neutrales Grau, sehr dunkel', light: ['#ffffff', '#f4f4f5', '#e0e0e3'], dark: ['#0f0f10', '#161618', '#2a2a2e'] },
-  { id: 'nord', name: 'Nord', hint: 'Kühles Blaugrau', light: ['#fbfcfe', '#eef2f8', '#d8dfeb'], dark: ['#1b2230', '#222b3b', '#344156'] },
-  { id: 'sand', name: 'Sand', hint: 'Warm und papierartig', light: ['#fffdf8', '#f6f0e6', '#e6dccb'], dark: ['#1b1814', '#231f1a', '#3a3329'] },
-  { id: 'pflaume', name: 'Pflaume', hint: 'Dezent violett', light: ['#fefcfe', '#f6f1f6', '#e6dbe6'], dark: ['#1a1520', '#211b28', '#372d41'] },
-  { id: 'wald', name: 'Wald', hint: 'Ruhiges Grün', light: ['#fcfdfb', '#f1f5ef', '#dbe4d6'], dark: ['#131a15', '#19221b', '#2c3a2f'] }
+/** Hintergrund, Seitenleiste, Linie, Schrift */
+type Swatch = [string, string, string, string]
+
+export const PALETTES: { id: Palette; name: string; hint: string; light: Swatch; dark: Swatch }[] = [
+  { id: 'standard', name: 'Standard', hint: 'Grau mit Petrol-Hauch', light: ['#ffffff', '#f5f7f7', '#dde3e3', '#1b2627'], dark: ['#121a1b', '#172122', '#2a3738', '#e6eeee'] },
+  { id: 'graphit', name: 'Graphit', hint: 'Neutrales Grau, sehr dunkel', light: ['#ffffff', '#f4f4f5', '#e0e0e3', '#18181b'], dark: ['#0f0f10', '#161618', '#2a2a2e', '#ececee'] },
+  { id: 'nord', name: 'Nord', hint: 'Kühles Blaugrau', light: ['#fbfcfe', '#eef2f8', '#d8dfeb', '#1d2533'], dark: ['#1b2230', '#222b3b', '#344156', '#e5e9f0'] },
+  { id: 'sand', name: 'Sand', hint: 'Warm und papierartig', light: ['#fffdf8', '#f6f0e6', '#e6dccb', '#2a241c'], dark: ['#1b1814', '#231f1a', '#3a3329', '#eee6da'] },
+  { id: 'pflaume', name: 'Pflaume', hint: 'Dezent violett', light: ['#fefcfe', '#f6f1f6', '#e6dbe6', '#261d2b'], dark: ['#1a1520', '#211b28', '#372d41', '#ece4ef'] },
+  { id: 'wald', name: 'Wald', hint: 'Ruhiges Grün', light: ['#fcfdfb', '#f1f5ef', '#dbe4d6', '#1c261e'], dark: ['#131a15', '#19221b', '#2c3a2f', '#e4ece4'] }
 ]
 
 /** Farbschema der Oberfläche, in localStorage gespeichert und als data-palette gesetzt. */

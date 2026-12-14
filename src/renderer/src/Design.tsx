@@ -111,8 +111,21 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
             {PALETTES.map((p) => (
               <button key={p.id} role="radio" aria-checked={props.palette === p.id} className={`palette-card${props.palette === p.id ? ' on' : ''}`} onClick={() => props.onPalette(p.id)}>
                 <span className="pv" aria-hidden="true">
-                  <span><i style={{ background: p.light[1] }} /><i style={{ background: p.light[0], boxShadow: `inset 0 -10px 0 -6px ${props.accent ?? DEFAULT_ACCENT}` }} /></span>
-                  <span><i style={{ background: p.dark[1] }} /><i style={{ background: p.dark[0], boxShadow: `inset 0 -10px 0 -6px ${props.accent ?? DEFAULT_ACCENT}` }} /></span>
+                  {[p.light, p.dark].map(([bg, side, line, ink], k) => (
+                    <span key={k} className="mini" style={{ background: bg, borderColor: line, color: ink }}>
+                      <span className="mini-side" style={{ background: side, borderColor: line }}>
+                        <i className="mini-btn" style={{ background: props.accent ?? DEFAULT_ACCENT }} />
+                        <i className="mini-nav" style={{ background: ink }} /><i className="mini-nav" style={{ background: ink }} /><i className="mini-nav" style={{ background: ink }} />
+                      </span>
+                      <span className="mini-main">
+                        <i className="mini-title" style={{ background: ink }} />
+                        <span className="mini-card" style={{ borderColor: line, background: k ? side : bg }}>
+                          <i className="mini-line" style={{ background: ink }} /><i className="mini-line short" style={{ background: ink }} />
+                        </span>
+                        <i className="mini-acc" style={{ background: props.accent ?? DEFAULT_ACCENT }} />
+                      </span>
+                    </span>
+                  ))}
                 </span>
                 <b>{p.name}</b><small>{p.hint}</small>
               </button>
