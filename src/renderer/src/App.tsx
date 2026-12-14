@@ -16,7 +16,7 @@ import { Settings } from './Settings'
 import { InvoiceTable } from './InvoiceTable'
 import { Design } from './Design'
 import { Security } from './Security'
-import { useAccent, useTheme, type ThemeMode } from './theme'
+import { useAccent, usePalette, useTheme, type ThemeMode } from './theme'
 import { About } from './About'
 import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash, IconArchive, IconCopy, IconPrint, LogoMark } from './Icons'
 
@@ -39,6 +39,7 @@ const clampPanel = (w: number) => Math.round(Math.min(Math.max(300, w), Math.max
 export function App() {
   const [tab, setTab] = useState<Tab>('invoice')
   const [theme, setTheme] = useTheme()
+  const [palette, setPalette] = usePalette()
   const [accent, setAccent] = useAccent()
   const [needsSetup, setNeedsSetup] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
@@ -365,7 +366,7 @@ export function App() {
       {tab === 'security' ? (
         <main key="security" className="single"><Security /></main>
       ) : tab === 'design' ? (
-        <main key="design" className="single design-main"><Design accent={accent} onAccent={setAccent} invoice={inv} /></main>
+        <main key="design" className="single design-main"><Design accent={accent} onAccent={setAccent} invoice={inv} theme={theme} onTheme={setTheme} palette={palette} onPalette={setPalette} /></main>
       ) : tab === 'settings' ? (
         <main key="settings" className="single"><Settings onSaved={() => { void checkSetup(); if (inv && !dirty) void open(inv.id, true) }} /></main>
       ) : tab === 'catalog' ? (

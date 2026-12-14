@@ -3,6 +3,7 @@ import type { Invoice } from '../../core/types'
 import type { InvoiceSettings } from '../../main/db'
 import { formatInvoiceNumber, nextCounter } from '../../core/numbering'
 import { ACCENT_PRESETS, DEFAULT_ACCENT, normalizeHex } from '../../core/color'
+import { PALETTES, type Palette, type ThemeMode } from './theme'
 import { DEFAULT_DESIGN, FONT_WEIGHTS, type FontWeight, DEFAULT_HEADING_SIZE, FONTS, FONT_SIZES, HEADING_SIZES, TEXT_PLACEHOLDERS, HEADER_ALIGNS, validateNumberPattern, type Design as DesignT, type DesignTexts, type FontChoice } from '../../core/design'
 
 export const TEXT_FIELDS: { key: keyof DesignTexts; label: string; rows?: number }[] = [
@@ -26,7 +27,7 @@ export function sizeOptions(current?: number) {
 /** Eigene Rubrik „Gestaltung“: Farbe, Schrift, Briefkopf, Tabelle, Fußzeile, Texte, Nummern. Änderungen gelten sofort. */
 import { TaxPicker } from './TaxPicker'
 
-export function Design(props: { accent: string | null; onAccent: (hex: string) => Promise<void>; invoice: Invoice | null }) {
+export function Design(props: { accent: string | null; onAccent: (hex: string) => Promise<void>; invoice: Invoice | null; theme: ThemeMode; onTheme: (m: ThemeMode) => void; palette: Palette; onPalette: (p: Palette) => void }) {
   const [design, setDesign] = useState<DesignT | null>(null)
   const [defaults, setDefaults] = useState<Record<string, string>>({})
   const [inv, setInv] = useState<InvoiceSettings | null>(null)
@@ -97,6 +98,27 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           </div>
         </div>
         <p className="muted">Änderungen gelten sofort für die Vorschau, Entwürfe und neue PDFs. Bereits archivierte PDFs bleiben unverändert.</p>
+
+        <fieldset>
+          <legend>Oberfläche der App</legend>
+          <p className="muted">Gilt nur für die App, nicht für Rechnungen und PDFs. Die Akzentfarbe stellst du darunter bei „Farbe“ ein, sie gilt für App und Rechnung.</p>
+          <div className="mode-seg" role="radiogroup" aria-label="Hell oder dunkel">
+            {([['system', 'Wie System'], ['light', 'Hell'], ['dark', 'Dunkel']] as [ThemeMode, string][]).map(([m, label]) => (
+              <button key={m} role="radio" aria-checked={props.theme === m} className={props.theme === m ? 'on' : ''} onClick={() => props.onTheme(m)}>{label}</button>
+            ))}
+          </div>
+          <div className="palettes" role="radiogroup" aria-label="Farbschema">
+            {PALETTES.map((p) => (
+              <button key={p.id} role="radio" aria-checked={props.palette === p.id} className={`palette-card${props.palette === p.id ? ' on' : ''}`} onClick={() => props.onPalette(p.id)}>
+                <span className="pv" aria-hidden="true">
+                  <span><i style={{ background: p.light[1] }} /><i style={{ background: p.light[0], boxShadow: `inset 0 -10px 0 -6px ${props.accent ?? DEFAULT_ACCENT}` }} /></span>
+                  <span><i style={{ background: p.dark[1] }} /><i style={{ background: p.dark[0], boxShadow: `inset 0 -10px 0 -6px ${props.accent ?? DEFAULT_ACCENT}` }} /></span>
+                </span>
+                <b>{p.name}</b><small>{p.hint}</small>
+              </button>
+            ))}
+          </div>
+        </fieldset>
 
         <fieldset>
           <legend>Farbe</legend>

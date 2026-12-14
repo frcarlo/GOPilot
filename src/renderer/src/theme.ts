@@ -28,6 +28,33 @@ export function useTheme(): [ThemeMode, (m: ThemeMode) => void] {
   return [mode, setMode]
 }
 
+export type Palette = 'standard' | 'graphit' | 'nord' | 'sand' | 'pflaume' | 'wald'
+const PKEY = 'gopilot.palette'
+
+/** Farbschemata der Oberfläche (Hintergründe, Flächen, Linien); die Primärfarbe bleibt eigene Wahl. */
+export const PALETTES: { id: Palette; name: string; hint: string; light: [string, string, string]; dark: [string, string, string] }[] = [
+  { id: 'standard', name: 'Standard', hint: 'Grau mit Petrol-Hauch', light: ['#ffffff', '#f5f7f7', '#dde3e3'], dark: ['#121a1b', '#172122', '#2a3738'] },
+  { id: 'graphit', name: 'Graphit', hint: 'Neutrales Grau, sehr dunkel', light: ['#ffffff', '#f4f4f5', '#e0e0e3'], dark: ['#0f0f10', '#161618', '#2a2a2e'] },
+  { id: 'nord', name: 'Nord', hint: 'Kühles Blaugrau', light: ['#fbfcfe', '#eef2f8', '#d8dfeb'], dark: ['#1b2230', '#222b3b', '#344156'] },
+  { id: 'sand', name: 'Sand', hint: 'Warm und papierartig', light: ['#fffdf8', '#f6f0e6', '#e6dccb'], dark: ['#1b1814', '#231f1a', '#3a3329'] },
+  { id: 'pflaume', name: 'Pflaume', hint: 'Dezent violett', light: ['#fefcfe', '#f6f1f6', '#e6dbe6'], dark: ['#1a1520', '#211b28', '#372d41'] },
+  { id: 'wald', name: 'Wald', hint: 'Ruhiges Grün', light: ['#fcfdfb', '#f1f5ef', '#dbe4d6'], dark: ['#131a15', '#19221b', '#2c3a2f'] }
+]
+
+/** Farbschema der Oberfläche, in localStorage gespeichert und als data-palette gesetzt. */
+export function usePalette(): [Palette, (p: Palette) => void] {
+  const [p, setP] = useState<Palette>(() => {
+    const v = localStorage.getItem(PKEY) as Palette | null
+    return v && PALETTES.some((x) => x.id === v) ? v : 'standard'
+  })
+  useEffect(() => {
+    localStorage.setItem(PKEY, p)
+    if (p === 'standard') delete document.documentElement.dataset.palette
+    else document.documentElement.dataset.palette = p
+  }, [p])
+  return [p, setP]
+}
+
 /** Primärfarbe aus der Datenbank laden und als CSS-Variablen anwenden (hell und dunkel). */
 export function useAccent(): [string | null, (hex: string) => Promise<void>] {
   const [accent, setAccentState] = useState<string | null>(null)
