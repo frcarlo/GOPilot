@@ -2,15 +2,16 @@ import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CatalogItem, Invoice, InvoiceLine } from '../../core/types'
 import type { InvoiceSummary } from '../../main/db'
-import { lineCents, computeTotals } from '../../core/calc'
+import { lineCents, computeTotals, lineBlocks } from '../../core/calc'
 import { formatEur } from '../../core/money'
 import { formatDate } from '../../core/dates'
 import { GopInput } from './GopInput'
+import { PatientField } from './PatientField'
 import { AddMenu } from './AddMenu'
-import { validateInvoiceNumber } from '../../core/numbering'
+import { normalizePatientNo, validateInvoiceNumber } from '../../core/numbering'
 import { TaxPicker } from './TaxPicker'
 import { InvoiceDesignPanel, designCount } from './InvoiceDesignPanel'
-import { packageHint, packageLines, type ServicePackage } from '../../core/packages'
+import { newPackageId, packageHint, packageLines, type ServicePackage } from '../../core/packages'
 import { Catalog } from './Catalog'
 import { Settings } from './Settings'
 import { InvoiceTable } from './InvoiceTable'
@@ -19,6 +20,14 @@ import { Security } from './Security'
 import { useAccent, usePalette, useTheme, type ThemeMode } from './theme'
 import { About } from './About'
 import { IconCatalog, IconCheck, IconInvoice, IconPdf, IconDesign, IconLock, IconPlus, IconSettings, IconTrash, IconArchive, IconCopy, IconPrint, LogoMark } from './Icons'
+import { toast } from 'sonner'
+import { BetweenHorizontalStart, Ellipsis, FileText } from 'lucide-react'
+import { GuidesToggle, useGuides } from '@/components/guides-toggle'
+import { withGuides } from '../../core/guides'
+import { Button } from '@/components/ui/button'
+import { Badge, StatusBadge, statusLabel } from '@/components/ui/badge'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { confirmDialog } from '@/components/confirm'
 
 type Tab = 'invoice' | 'catalog' | 'settings' | 'design' | 'security'
 
@@ -28,10 +37,8 @@ const safeCents = (l: InvoiceLine): number | null => {
 /** Heutiges Datum in lokaler Zeit (nicht UTC), JJJJ-MM-TT. */
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-const STATUS: Record<string, string> = { draft: 'Entwurf', final: 'Offen', paid: 'Bezahlt', cancelled: 'Storniert' }
-const statusLabel = (status: string, kind?: string) => (kind === 'storno' ? 'Storno' : STATUS[status] ?? status)
 
-const EMPTY_PREVIEW = `<!DOCTYPE html><html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;color:#5d6b6c;background:#e9eded"><div style="text-align:center;max-width:280px"><div style="font-size:32px;margin-bottom:8px">📄</div>Noch keine Positionen.<br>Füge links eine Position oder Sitzung hinzu, dann erscheint hier die Rechnung.</div></body></html>`
+const EMPTY_PREVIEW = `<!DOCTYPE html><html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;color:#5d6b6c;background:#e9eded"><div style="text-align:center;max-width:280px"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#8a9798" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:10px"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>Noch keine Positionen.<br>Füge links eine Position oder Sitzung hinzu, dann erscheint hier die Rechnung.</div></body></html>`
 
 /** Breite der Gestaltungs-Seitenleiste: mindestens 300 px, höchstens so viel, dass die Vorschau (mind. 480 px) neben der Navigation (232) lesbar bleibt. Das Formular ist im Gestaltungsmodus ausgeblendet. */
 const clampPanel = (w: number) => Math.round(Math.min(Math.max(300, w), Math.max(300, window.innerWidth - 232 - 480)))
@@ -79,15 +86,15 @@ export function App() {
   const [packages, setPackages] = useState<ServicePackage[]>([])
   const [layouts, setLayouts] = useState<{ id: string; name: string }[]>([])
   const [html, setHtml] = useState('')
-  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null)
   const [zoom, setZoom] = useState(0.6)
+  const [guides, setGuides] = useGuides()
   const [showAll, setShowAll] = useState(false)
+  const [numberScope, setNumberScope] = useState<'patient' | 'practice'>('patient')
+  useEffect(() => { void window.api.getInvoiceSettings().then((s) => setNumberScope(s.numberScope)) }, [tab])
   const previewRef = useRef<HTMLElement>(null)
 
-  const notify = (ok: boolean, text: string) => {
-    setToast({ ok, text })
-    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 4000)
-  }
+  // Fehler bleiben länger stehen als Erfolgsmeldungen und lassen sich wegklicken.
+  const notify = (ok: boolean, text: string) => (ok ? toast.success(text) : toast.error(text, { duration: 9000 }))
 
   // Vorschau auf die Breite des Bereichs skalieren (A4 = 794 px + Rand).
   useEffect(() => {
@@ -106,10 +113,14 @@ export function App() {
   }, [])
 
   /** Fragt nach, bevor ungespeicherte Änderungen verworfen werden. */
-  const confirmDiscard = () => !dirty || window.confirm('Die Rechnung hat ungespeicherte Änderungen. Verwerfen?')
+  const confirmDiscard = async () => !dirty || confirmDialog({
+    title: 'Ungespeicherte Änderungen verwerfen?',
+    description: `Rechnung ${inv?.number ?? ''} wurde geändert, aber noch nicht gespeichert.`,
+    confirmLabel: 'Verwerfen', cancelLabel: 'Weiter bearbeiten', destructive: true
+  })
 
   const open = async (id: number, force = false) => {
-    if (!force && inv?.id !== id && !confirmDiscard()) return
+    if (!force && inv?.id !== id && !(await confirmDiscard())) return
     setInv(await window.api.getInvoice(id))
     setDirty(false)
     setShowAll(false)
@@ -148,6 +159,7 @@ export function App() {
   const editable = inv?.status === 'draft'
   const update = (patch: Partial<Invoice>) => { if (inv) { setInv({ ...inv, ...patch }); setDirty(true) } }
   const updateCustomer = (patch: Partial<Invoice['customer']>) => { if (inv) update({ customer: { ...inv.customer, ...patch } }) }
+  const setNumber = (number: string) => { setInv((p) => (p && p.number !== number ? { ...p, number } : p)); setDirty(true) }
   const updateLine = (i: number, patch: Partial<InvoiceLine>) => {
     if (!inv) return
     update({ lines: inv.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
@@ -164,7 +176,9 @@ export function App() {
     const template = inv.lines.filter((l) => l.serviceDate === lastDate)
     const date = localToday()
     if (inv.lines.some((l) => l.serviceDate === date)) return
-    update({ lines: [...inv.lines, ...(template.length ? template : [blankLine(date)]).map((l) => ({ ...l, serviceDate: date }))] })
+    const ids = new Map<string, string>()
+    const pkg = (id?: string) => id && (ids.get(id) ?? ids.set(id, newPackageId()).get(id))
+    update({ lines: [...inv.lines, ...(template.length ? template : [blankLine(date)]).map((l) => ({ ...l, serviceDate: date, pageBreak: undefined, pkg: pkg(l.pkg) || undefined }))] })
   }
 
   /** Fügt alle Positionen eines Pakets mit heutigem Datum an. */
@@ -204,7 +218,11 @@ export function App() {
     if (!inv) return
     const problems = await window.api.checkInvoice(inv)
     if (problems.length) { notify(false, `Noch nicht abschließbar: ${problems.join(' ')}`); return }
-    if (!window.confirm(`Rechnung ${inv.number} abschließen?\n\nDanach ist sie schreibgeschützt. Änderungen sind nur noch per Storno möglich. Das PDF wird im Archiv gespeichert.`)) return
+    if (!(await confirmDialog({
+      title: `Rechnung ${inv.number} abschließen?`,
+      description: ['Danach ist sie schreibgeschützt. Änderungen sind nur noch per Storno möglich.', 'Das PDF wird im Archiv gespeichert.'],
+      confirmLabel: 'Abschließen'
+    }))) return
     if (dirty) { await window.api.saveInvoice(inv); setDirty(false) }
     const done = await window.api.finalizeInvoice(inv.id)
     setInv(done)
@@ -217,7 +235,11 @@ export function App() {
     await reloadList()
   })
   const cancelInvoice = () => run(async () => {
-    if (!inv || !window.confirm(`Rechnung ${inv.number} stornieren?\n\nEs wird eine Stornorechnung mit neuer Nummer erstellt, die den Betrag aufhebt. Das lässt sich nicht rückgängig machen.`)) return
+    if (!inv || !(await confirmDialog({
+      title: `Rechnung ${inv.number} stornieren?`,
+      description: ['Es wird eine Stornorechnung mit neuer Nummer erstellt, die den Betrag aufhebt.', 'Das lässt sich nicht rückgängig machen.'],
+      confirmLabel: 'Stornieren', destructive: true
+    }))) return
     const sid = await window.api.cancelInvoice(inv.id)
     await reloadList()
     await open(sid, true)
@@ -230,7 +252,7 @@ export function App() {
     // Ungespeicherte Änderungen am offenen Entwurf erst sichern, damit die Kopie sie enthält.
     if (inv && dirty) {
       if (inv.status === 'draft' && srcId === inv.id && !numberErr) { await window.api.saveInvoice(inv); setDirty(false) }
-      else if (!confirmDiscard()) return
+      else if (!(await confirmDiscard())) return
     }
     const id = await window.api.copyInvoice(srcId)
     const l = await reloadList()
@@ -241,14 +263,13 @@ export function App() {
     if (!inv) return
     const draft = inv.status === 'draft'
     const what = draft ? `Entwurf ${inv.number}` : inv.kind === 'storno' ? `Stornorechnung ${inv.number}` : `Rechnung ${inv.number}`
-    const msg = draft
-      ? `${what} löschen?\n\nDer Entwurf wird endgültig entfernt. Das lässt sich nicht rückgängig machen.`
-      : `${what} endgültig löschen?\n\nACHTUNG: Abgeschlossene Rechnungen unterliegen der gesetzlichen Aufbewahrungspflicht (in der Regel 10 Jahre nach § 147 AO). ` +
-        `Lösche sie nur, wenn sie versehentlich erstellt wurde oder du sie anderweitig aufbewahrst.\n\n` +
-        `Die Rechnung und ihr archiviertes PDF werden entfernt.` +
-        (inv.kind === 'storno' ? ` Die stornierte Rechnung ${inv.refNumber ?? ''} gilt danach wieder als offen.` : '') +
-        `\nDas lässt sich nicht rückgängig machen.`
-    if (!window.confirm(msg)) return
+    const description = draft
+      ? ['Der Entwurf wird endgültig entfernt. Das lässt sich nicht rückgängig machen.']
+      : [
+          <><b className="text-err">Achtung:</b> Abgeschlossene Rechnungen unterliegen der gesetzlichen Aufbewahrungspflicht (in der Regel 10 Jahre nach § 147 AO). Lösche sie nur, wenn sie versehentlich erstellt wurde oder du sie anderweitig aufbewahrst.</>,
+          'Die Rechnung und ihr archiviertes PDF werden entfernt.' + (inv.kind === 'storno' ? ` Die stornierte Rechnung ${inv.refNumber ?? ''} gilt danach wieder als offen.` : '') + ' Das lässt sich nicht rückgängig machen.'
+        ]
+    if (!(await confirmDialog({ title: draft ? `${what} löschen?` : `${what} endgültig löschen?`, description, confirmLabel: 'Endgültig löschen', destructive: true }))) return
     const res = await window.api.deleteInvoice(inv.id, !draft)
     setDirty(false)
     setInv(null)
@@ -262,7 +283,11 @@ export function App() {
   const toggleArchived = () => run(async () => {
     if (!inv || inv.status === 'draft') return
     if (!inv.archived && inv.status === 'final' && inv.kind !== 'storno'
-      && !window.confirm(`Rechnung ${inv.number} ist noch nicht bezahlt. Trotzdem archivieren?\n\nSie verschwindet aus der Übersicht und zählt nicht mehr zu den offenen Beträgen.`)) return
+      && !(await confirmDialog({
+        title: `Rechnung ${inv.number} ist noch nicht bezahlt. Trotzdem archivieren?`,
+        description: 'Sie verschwindet aus der Übersicht und zählt nicht mehr zu den offenen Beträgen.',
+        confirmLabel: 'Archivieren'
+      }))) return
     const done = await window.api.archiveInvoice(inv.id, !inv.archived)
     setInv(done)
     await reloadList()
@@ -271,7 +296,7 @@ export function App() {
   const openPdf = () => run(async () => { if (inv) await window.api.openPdf(inv.id) })
 
   const newInvoice = async () => {
-    if (!confirmDiscard()) return
+    if (!(await confirmDiscard())) return
     const id = await window.api.newInvoice(inv?.id)
     await reloadList()
     await open(id, true)
@@ -301,9 +326,12 @@ export function App() {
   let total = '–'
   try { if (inv && inv.lines.length) total = formatEur(computeTotals(inv).totalCents) } catch { /* unvollständige Position */ }
   const lastSessionDate = inv?.lines.at(-1)?.serviceDate
-  const numberErr = inv && editable ? (validateInvoiceNumber(inv.number) ?? (list.some((r) => r.id !== inv.id && r.number === inv.number.trim()) ? `Die Nummer ${inv.number.trim()} ist schon vergeben.` : null)) : null
+  // Pro Patient: Konflikt nur mit Rechnungen desselben Patienten (ohne Patienten-Nr. wird erst beim Abschließen geprüft).
+  const samePatient = (r: InvoiceSummary) => !inv || numberScope === 'practice' || (!!normalizePatientNo(inv.customer.patientNo) && normalizePatientNo(r.patientNo) === normalizePatientNo(inv.customer.patientNo))
+  const numberErr = inv && editable ? (validateInvoiceNumber(inv.number) ?? (list.some((r) => r.id !== inv.id && r.number === inv.number.trim() && samePatient(r)) ? `Die Nummer ${inv.number.trim()} ist ${numberScope === 'patient' && normalizePatientNo(inv.customer.patientNo) ? 'bei diesem Patienten ' : ''}schon vergeben.` : null)) : null
   const sessionToday = Boolean(inv?.lines.some((l) => l.serviceDate === localToday()))
   const sessions = inv ? new Set(inv.lines.map((l) => l.serviceDate)).size : 0
+  const blocks = inv ? lineBlocks(inv.lines) : []
 
   const nav: [Tab, string, () => React.JSX.Element][] = [
     ['invoice', 'Rechnungen', IconInvoice],
@@ -326,7 +354,7 @@ export function App() {
     <div className="app">
       <aside>
         <div className="brand"><LogoMark />GOP<span>ilot</span></div>
-        <button className="primary new-btn" onClick={() => void createNew()} title="Neue Rechnung (Strg+N)"><IconPlus />Neue Rechnung</button>
+        <Button variant="default" size="lg" className="mt-1.5 mb-2.5 w-full" onClick={() => void createNew()} title="Neue Rechnung (Strg+N)"><IconPlus />Neue Rechnung</Button>
         <nav aria-label="Bereiche">
           {nav.map(([t, label, Icon]) => (
             <button key={t} className={`nav-item${tab === t ? ' on' : ''}`} aria-current={tab === t ? 'page' : undefined} onClick={() => switchTab(t)}>
@@ -343,7 +371,7 @@ export function App() {
               {recent.map((s) => (
                 <li key={s.id}>
                   <button className={inv?.id === s.id ? 'on' : ''} onClick={() => void open(s.id)}>
-                    <span className="row1"><b>{s.number}</b><span className={`pill ${s.kind === 'storno' ? 'storno' : s.status}`}>{statusLabel(s.status, s.kind)}</span></span>
+                    <span className="row1"><b>{s.number}</b><StatusBadge status={s.status} kind={s.kind} /></span>
                     <span className="who">{s.customerName.trim() || 'Ohne Empfänger'}</span>
                     <small>{formatDate(s.date)}</small>
                   </button>
@@ -381,35 +409,56 @@ export function App() {
             <header className="toolbar">
               <div className="title">
                 <h1>{inv.kind === 'storno' ? 'Stornorechnung' : 'Rechnung'} {inv.number}</h1>
-                <span className={`pill ${inv.kind === 'storno' ? 'storno' : inv.status}`}>{statusLabel(inv.status, inv.kind)}</span>
-                {inv.archived && <span className="pill archived">Archiviert</span>}
+                <StatusBadge status={inv.status} kind={inv.kind} />
+                {inv.archived && <Badge variant="archived">Archiviert</Badge>}
                 {dirty && <span className="unsaved">Nicht gespeichert</span>}
               </div>
               <div className="actions">
-                <button className={`design-toggle${designOpen ? ' on' : ''}`} aria-pressed={designOpen} onClick={() => setDesignOpen(!designOpen)}
+                <Button variant="outline" className={designOpen ? 'border-primary bg-accent text-primary hover:bg-accent' : undefined} aria-pressed={designOpen} onClick={() => setDesignOpen(!designOpen)}
                   title="Gestaltung nur für diese Rechnung (Seitenleiste rechts)">
-                  <IconDesign />Gestaltung{designCount(inv.design) > 0 && <span className="cnt">{designCount(inv.design)}</span>}
-                </button>
+                  <IconDesign />Gestaltung{designCount(inv.design) > 0 && <span className="ml-0.5 rounded-full bg-primary px-1.5 text-[11px] leading-4 font-semibold text-primary-foreground">{designCount(inv.design)}</span>}
+                </Button>
                 {editable ? (
                   <>
-                    <button onClick={save} disabled={!dirty || !!numberErr} title="Speichern (Strg+S)">Speichern</button>
-                    <button onClick={print} disabled={inv.lines.length === 0} title="Drucken (Strg+P)"><IconPrint />Drucken</button>
-                    <button onClick={pdf} disabled={inv.lines.length === 0} title="Vorschau-PDF speichern (Entwurf)"><IconPdf />PDF</button>
-                    <button onClick={() => copyInvoice()} title="Klonen: neuer Entwurf mit gleichem Empfänger und Positionen"><IconCopy />Duplizieren</button>
-                    <button className="danger-ghost" onClick={deleteInvoice} title="Entwurf endgültig löschen"><IconTrash />Löschen</button>
-                    <button className="primary" onClick={finalize} disabled={inv.lines.length === 0}><IconCheck />Abschließen</button>
+                    <Button onClick={save} disabled={!dirty || !!numberErr} title="Speichern (Strg+S)">Speichern</Button>
+                    <Button onClick={print} disabled={inv.lines.length === 0} title="Drucken (Strg+P)"><IconPrint />Drucken</Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="icon" className="size-[34px]" aria-label="Weitere Aktionen" title="Weitere Aktionen"><Ellipsis /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-[230px]">
+                        <DropdownMenuItem disabled={inv.lines.length === 0} onSelect={() => void pdf()}><IconPdf />Als PDF speichern</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void copyInvoice()}><IconCopy />Duplizieren</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onSelect={() => void deleteInvoice()}><IconTrash />Entwurf löschen …</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button variant="default" onClick={finalize} disabled={inv.lines.length === 0 || (dirty && !!numberErr)}><IconCheck />Abschließen</Button>
                   </>
                 ) : (
                   <>
-                    <button onClick={() => copyInvoice()} title="Klonen: neuer Entwurf mit gleichem Empfänger und Positionen"><IconCopy />Duplizieren</button>
-                    {inv.kind !== 'storno' && inv.status !== 'cancelled' && <button onClick={cancelInvoice}>Stornieren</button>}
                     {inv.kind !== 'storno' && inv.status === 'final' && (
-                      <button onClick={togglePaid} title="Zahlungseingang vermerken"><IconCheck />Bezahlt</button>
+                      <Button onClick={togglePaid} title="Zahlungseingang vermerken"><IconCheck />Bezahlt</Button>
                     )}
-                    <button onClick={toggleArchived} title={inv.archived ? 'Wieder in der Übersicht anzeigen' : 'Aus der Übersicht ausblenden, bleibt aufbewahrt'}><IconArchive />{inv.archived ? 'Zurückholen' : 'Archivieren'}</button>
-                    <button className="danger-ghost" onClick={deleteInvoice} title="Rechnung endgültig löschen (Aufbewahrungspflicht beachten)"><IconTrash />Löschen</button>
-                    <button onClick={print} title="Drucken (Strg+P)"><IconPrint />Drucken</button>
-                    <button className="primary" onClick={openPdf}><IconPdf />PDF öffnen</button>
+                    <Button onClick={print} title="Drucken (Strg+P)"><IconPrint />Drucken</Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="icon" className="size-[34px]" aria-label="Weitere Aktionen" title="Weitere Aktionen"><Ellipsis /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-[240px]">
+                        <DropdownMenuItem onSelect={() => void copyInvoice()}><IconCopy />Duplizieren</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void toggleArchived()}><IconArchive />{inv.archived ? 'Zurück in die Übersicht' : 'Archivieren'}</DropdownMenuItem>
+                        {inv.kind !== 'storno' && inv.status !== 'cancelled' && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onSelect={() => void cancelInvoice()}>Stornieren …</DropdownMenuItem>
+                          </>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onSelect={() => void deleteInvoice()}><IconTrash />Endgültig löschen …<DropdownMenuShortcut>§ 147 AO</DropdownMenuShortcut></DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <Button variant="default" onClick={openPdf}><IconPdf />PDF öffnen</Button>
                   </>
                 )}
               </div>
@@ -434,6 +483,7 @@ export function App() {
               <div className="form">
                 <fieldset>
                   <legend>Empfänger</legend>
+                  <PatientField inv={inv} editable={editable} perPatient={numberScope === 'patient'} onChange={updateCustomer} onNumber={setNumber} />
                   <div className="fgrid name">
                     <label>Anrede
                       <select value={inv.customer.salutation} disabled={!editable} onChange={(e) => updateCustomer({ salutation: e.target.value })}>
@@ -476,18 +526,22 @@ export function App() {
                 {inv.lines.length === 0 ? (
                   <div className="empty">
                     <p>Noch keine Leistungen erfasst.</p>
-                    <button className="primary" onClick={addLine} disabled={!editable}><IconPlus />Erste Position hinzufügen</button>
+                    <Button variant="default" onClick={addLine} disabled={!editable}><IconPlus />Erste Position hinzufügen</Button>
                   </div>
                 ) : (
                   <table className="lines">
-                    <colgroup><col style={{ width: 138 }} /><col style={{ width: 84 }} /><col /><col style={{ width: 64 }} /><col style={{ width: 56 }} /><col style={{ width: 92 }} /><col style={{ width: 36 }} /></colgroup>
-                    <thead><tr><th>Datum</th><th>Ziffer</th><th>Leistung</th><th className="num">Punkte</th><th className="num">Faktor</th><th className="num">Betrag</th><th><span className="sr">Löschen</span></th></tr></thead>
+                    <colgroup><col style={{ width: 138 }} /><col style={{ width: 84 }} /><col /><col style={{ width: 64 }} /><col style={{ width: 56 }} /><col style={{ width: 92 }} /><col style={{ width: 64 }} /></colgroup>
+                    <thead><tr><th>Datum</th><th>Ziffer</th><th>Leistung</th><th className="num">Punkte</th><th className="num">Faktor</th><th className="num">Betrag</th><th><span className="sr">Aktionen</span></th></tr></thead>
                     <tbody>
                       {inv.lines.map((l, i) => {
                         const c = safeCents(l)
                         const first = i === 0 || inv.lines[i - 1].serviceDate !== l.serviceDate
+                        const block = blocks.find((b) => i >= b.start && i < b.start + b.lines.length)!
+                        const blockStart = block.start === i
+                        const pb = blockStart && block.pageBreak
+                        const inPkg = block.lines.length > 1
                         return (
-                          <tr key={i} className={first ? 'grp' : 'cont'}>
+                          <tr key={i} title={inPkg ? `Paket „${l.pkgName ?? 'Paket'}“: bleibt im Druck zusammen` : undefined} className={[first ? 'grp' : 'cont', pb && 'pb', inPkg && 'pkg', inPkg && blockStart && 'pkg-start', inPkg && i === block.start + block.lines.length - 1 && 'pkg-end'].filter(Boolean).join(' ')}>
                             <td><input type="date" aria-label="Datum" value={l.serviceDate} disabled={!editable} onChange={(e) => updateLine(i, { serviceDate: e.target.value })} /></td>
                             <td className="code">
                               <GopInput value={l.code} catalog={catalog} disabled={!editable} onChange={(code) => updateLine(i, { code })}
@@ -501,7 +555,11 @@ export function App() {
                             <td><input className="num" aria-label="Punkte" inputMode="numeric" value={l.points ?? ''} disabled={!editable} onChange={(e) => updateLine(i, { points: e.target.value ? Number(e.target.value) : null })} /></td>
                             <td><input className="num" aria-label="Faktor" inputMode="decimal" value={l.factor?.replace('.', ',') ?? ''} disabled={!editable} onChange={(e) => updateLine(i, { factor: e.target.value ? e.target.value.replace(',', '.') : null })} /></td>
                             <td className="num amount">{c == null ? <span className="warn" title="Punkte und Faktor oder Festpreis fehlen">unvollständig</span> : formatEur(c)}</td>
-                            <td>{editable && <button className="icon-btn del" aria-label="Position löschen" title="Position löschen" onClick={() => update({ lines: inv.lines.filter((_, j) => j !== i) })}><IconTrash /></button>}</td>
+                            <td className="row-acts">{blockStart && (editable || pb) && <button className={`icon-btn pb-btn${pb ? ' on' : ''}`} aria-pressed={pb} disabled={!editable}
+                              aria-label={inPkg ? `Neue Seite ab Paket ${l.pkgName ?? ''}` : 'Neue Seite ab dieser Position'}
+                              title={pb ? 'Seitenumbruch entfernen' : inPkg ? 'Dieses Paket auf einer neuen Seite beginnen' : 'Diese Position auf einer neuen Seite beginnen'}
+                              onClick={() => update({ lines: inv.lines.map((x, j) => j < block.start || j >= block.start + block.lines.length ? x : { ...x, pageBreak: !pb && j === i ? true : undefined }) })}><BetweenHorizontalStart /></button>}
+                              {editable && <button className="icon-btn del" aria-label="Position löschen" title="Position löschen" onClick={() => update({ lines: inv.lines.filter((_, j) => j !== i) })}><IconTrash /></button>}</td>
                           </tr>
                         )
                       })}
@@ -528,13 +586,14 @@ export function App() {
                 </>}
               </div>
               <div className="sum">
-                <span>{sessions} {sessions === 1 ? 'Sitzung' : 'Sitzungen'} · {inv.lines.length} Positionen</span>
+                <span>{sessions} {sessions === 1 ? 'Sitzung' : 'Sitzungen'} · {inv.lines.length} {inv.lines.length === 1 ? 'Position' : 'Positionen'}</span>
                 <b>{total}</b>
               </div>
             </footer>
           </section>
           <section className="preview" ref={previewRef} aria-label="Vorschau">
-            <iframe title="Rechnungsvorschau" srcDoc={html.replace('</head>', `<style>@media screen{html{zoom:${zoom.toFixed(3)}}}</style></head>`)} sandbox="" />
+            <iframe title="Rechnungsvorschau" srcDoc={(guides ? withGuides(html) : html).replace('</head>', `<style>@media screen{html{zoom:${zoom.toFixed(3)}}}</style></head>`)} sandbox="" />
+            {html && <GuidesToggle on={guides} onChange={setGuides} />}
             {resizing && <div className="drag-shield" />}
           </section>
           {designOpen && (
@@ -551,19 +610,19 @@ export function App() {
       ) : loaded ? (
         <main key="empty" className="single">
           <div className="empty-start">
+            <FileText className="mx-auto mb-3 size-10 text-faint" strokeWidth={1.5} aria-hidden />
             <h2>Noch keine Rechnung</h2>
             {needsSetup
               ? <p>Bitte zuerst die <button className="link inline" onClick={() => switchTab('settings')}>Stammdaten der Praxis</button> ausfüllen. Danach mit „Neue Rechnung“ beginnen.</p>
-              : <p>Mit „Neue Rechnung“ legen Sie die erste Rechnung an.</p>}
-            <button className="primary" onClick={() => void createNew()}><IconPlus />Neue Rechnung</button>
+              : <p>Mit „Neue Rechnung“ legst du die erste Rechnung an.</p>}
+            <Button variant="default" size="lg" className="mt-3" onClick={() => void createNew()}><IconPlus />Neue Rechnung</Button>
           </div>
         </main>
       ) : (
-        <main key="loading" className="single"><p>Lade …</p></main>
+        <main key="loading" className="single"><p className="muted" role="status">Lade …</p></main>
       )}
 
-      {aboutOpen && <About onClose={() => setAboutOpen(false)} />}
-      {toast && <div className={`toast ${toast.ok ? 'ok' : 'err'}`} role="status">{toast.text}</div>}
+      <About open={aboutOpen} onOpenChange={setAboutOpen} />
     </div>
   )
 }

@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { LockScreen } from './Lock'
 import { applyPalette, storedPalette } from './theme'
-import './styles.css'
+import { Toaster } from '@/components/ui/sonner'
+import { ConfirmHost } from '@/components/confirm'
+import './index.css'
 
 /** Zeigt den Sperrbildschirm, solange die Datenbank gesperrt ist. */
 function Root() {
@@ -17,7 +19,13 @@ function Root() {
     void window.api.securityStatus().then((s) => setLocked(s.locked))
   }, [])
   if (locked === null) return null
-  return locked ? <LockScreen onUnlocked={() => setLocked(false)} /> : <App />
+  return (
+    <>
+      {locked ? <LockScreen onUnlocked={() => setLocked(false)} /> : <App />}
+      <Toaster />
+      <ConfirmHost />
+    </>
+  )
 }
 
 createRoot(document.getElementById('root')!).render(<Root />)

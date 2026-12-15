@@ -5,6 +5,9 @@ import { lineCents } from '../../core/calc'
 import { formatEur } from '../../core/money'
 import { GopInput } from './GopInput'
 import { IconPlus, IconTrash } from './Icons'
+import { toast } from 'sonner'
+import { X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -12,11 +15,10 @@ const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking
 export function Packages(props: { catalog: CatalogItem[]; packages: ServicePackage[]; onSaved: (l: ServicePackage[]) => void }) {
   const [rows, setRows] = useState<ServicePackage[]>(props.packages)
   const [queries, setQueries] = useState<Record<number, string>>({})
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   useEffect(() => setRows(props.packages), [props.packages])
   const dirty = JSON.stringify(rows) !== JSON.stringify(props.packages)
 
-  const set = (i: number, patch: Partial<ServicePackage>) => { setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r))); setMsg(null) }
+  const set = (i: number, patch: Partial<ServicePackage>) => { setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r))) }
   const addItem = (i: number, it: CatalogItem) => {
     const item: PackageItem = { code: it.code, text: it.text }
     set(i, { items: [...rows[i].items, item] })
@@ -26,15 +28,15 @@ export function Packages(props: { catalog: CatalogItem[]; packages: ServicePacka
     try {
       const saved = await window.api.setPackages(rows)
       props.onSaved(saved)
-      setMsg({ ok: true, text: 'Pakete gespeichert.' })
-    } catch (e) { setMsg({ ok: false, text: cleanError(e) }) }
+      toast.success('Pakete gespeichert.')
+    } catch (e) { toast.error(cleanError(e), { duration: 9000 }) }
   }
 
   return (
     <section className="packages">
       <h2>Leistungspakete</h2>
       <p className="muted">Häufige Kombinationen, die du in der Rechnung mit einem Klick einfügst. Leistungen wählst du aus dem Katalog, mit Ziffer und Text, damit auch Ziffern mit mehreren Varianten (z. B. A812) eindeutig sind.</p>
-      <table className="grid pkg-table">
+      <table className="data-table pkg-table">
         <thead><tr><th>Name</th><th>Leistungen</th><th className="num">Betrag</th><th><span className="sr">Löschen</span></th></tr></thead>
         <tbody>
           {rows.map((r, i) => {
@@ -53,7 +55,7 @@ export function Packages(props: { catalog: CatalogItem[]; packages: ServicePacka
                           <b>{it.code}</b>
                           <span>{hit?.text ?? it.text ?? 'nicht im Katalog'}</span>
                           <button className="icon-btn del" aria-label={`${it.code} entfernen`} title="Aus dem Paket entfernen"
-                            onClick={() => set(i, { items: r.items.filter((_, j) => j !== k) })}>✕</button>
+                            onClick={() => set(i, { items: r.items.filter((_, j) => j !== k) })}><X className="size-3.5" /></button>
                         </li>
                       )
                     })}
@@ -70,9 +72,10 @@ export function Packages(props: { catalog: CatalogItem[]; packages: ServicePacka
         </tbody>
       </table>
       <div className="row">
-        <button onClick={() => setRows([...rows, { name: '', items: [] }])} disabled={rows.length >= MAX_PACKAGES}><IconPlus />Paket</button>
-        <button className="primary" onClick={save} disabled={!dirty}>Pakete speichern</button>
-        {msg && <span className={msg.ok ? 'ok' : 'err-text'}>{msg.text}</span>}
+        <Button onClick={() => setRows([...rows, { name: '', items: [] }])} disabled={rows.length >= MAX_PACKAGES}><IconPlus />Paket</Button>
+        <Button variant="default" onClick={save} disabled={!dirty}>Pakete speichern</Button>
+        {dirty && <span className="unsaved">Nicht gespeichert</span>}
+        {rows.length >= MAX_PACKAGES && <span className="muted">Höchstens {MAX_PACKAGES} Pakete</span>}
       </div>
     </section>
   )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gopCents, parseFactor, formatEur } from './money'
-import { computeTotals } from './calc'
+import { computeTotals, lineBlocks } from './calc'
 import { formatInvoiceNumber, nextCounter } from './numbering'
 import { epcPayload } from './epc'
 import { searchCatalog, parseCatalogCsv } from './catalog'
@@ -174,5 +174,34 @@ describe('Primärfarbe', () => {
       expect(contrast(p.dark.accent, '#121a1b')).toBeGreaterThanOrEqual(4.5)
       expect(contrast(p.dark.onAccent, p.dark.accent)).toBeGreaterThanOrEqual(4.5)
     }
+  })
+})
+
+describe('Druckeinheiten (Pakete, Seitenumbruch)', () => {
+  const l = (d: string, code: string, extra: Partial<Invoice['lines'][number]> = {}) => ({ serviceDate: d, code, text: code, points: 100, factor: '2.3', fixedCents: null, ...extra })
+  it('fasst Positionen eines eingefügten Pakets zusammen', () => {
+    const lines = [l('2026-01-01', '870', { pkg: 'a' }), l('2026-01-01', '801', { pkg: 'a' }), l('2026-01-01', '95'), l('2026-01-02', '870', { pkg: 'b', pageBreak: true }), l('2026-01-02', '801', { pkg: 'b' })]
+    const b = lineBlocks(lines)
+    expect(b.map((x) => [x.start, x.lines.length, x.pageBreak])).toEqual([[0, 2, false], [2, 1, false], [3, 2, true]])
+  })
+  it('trennt gleiche Paket-ID an verschiedenen Tagen', () => {
+    expect(lineBlocks([l('2026-01-01', '870', { pkg: 'a' }), l('2026-01-02', '801', { pkg: 'a' })])).toHaveLength(2)
+  })
+  it('liefert Blöcke je Sitzung in computeTotals', () => {
+    const t = computeTotals({ ...sample, lines: [l('2026-01-01', '870', { pkg: 'a' }), l('2026-01-01', '801', { pkg: 'a', pageBreak: true })] })
+    expect(t.groups[0].blocks).toHaveLength(1)
+    expect(t.groups[0].blocks[0].pageBreak).toBe(true)
+    expect(t.lineCount).toBe(2)
+  })
+})
+
+describe('Suche nach Patienten-Nr.', () => {
+  it('findet mit #17 genau diesen Patienten', async () => {
+    const { filterInvoices } = await import('./invoice-list')
+    const e = (patientNo: string) => ({ number: 'x', date: '2026-01-01', status: 'final', kind: 'invoice', customerName: 'A', patientNo, totalCents: 100 })
+    const list = [e('17'), e('117'), e('MUS 17')]
+    expect(filterInvoices(list, '#17').map((x) => x.patientNo)).toEqual(['17'])
+    expect(filterInvoices(list, '#mus17').map((x) => x.patientNo)).toEqual(['MUS 17'])
+    expect(filterInvoices(list, '17')).toHaveLength(3)
   })
 })

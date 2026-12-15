@@ -54,8 +54,8 @@ h1 { font-size: var(--title-size, 1.3rem); margin: 8mm 0 1mm; font-weight: 700; 
 table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 thead th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1pt solid var(--ink); padding: 1.5mm 2mm; }
 td { padding: 1.2mm 2mm; vertical-align: top; }
-tr.grp td { border-top: .5pt solid var(--line); }
-tbody tr:first-child td { border-top: none; }
+tbody.grp tr:first-child td { border-top: .5pt solid var(--line); }
+tbody:first-of-type tr:first-child td { border-top: none; }
 td:first-child { white-space: nowrap; width: 22mm; }
 td:nth-child(2) { width: 13mm; color: var(--muted); }
 .num { text-align: right; white-space: nowrap; }
@@ -88,6 +88,15 @@ body.compact .close { margin-top: 5mm; }
 body.compact .close .sig { margin-top: 8mm; }
 footer { display: flex; justify-content: space-between; font-size: var(--footer-size, 7.5pt); color: var(--muted); border-top: .5pt solid var(--line); padding-top: 2mm; }
 footer b { color: var(--ink); font-weight: 600; }
+
+/* Ein eingefügtes Paket (oder eine einzelne Position) wird nie über zwei Seiten verteilt. */
+tbody.block { break-inside: avoid; }
+/* Manueller Seitenumbruch vor einem Paket bzw. einer Position. Am Bildschirm als gestrichelte Linie. */
+tbody.page-break { break-before: page; }
+@media screen {
+  tbody.page-break tr:first-child td { border-top: 1pt dashed var(--accent); padding-top: 5mm; position: relative; }
+  tbody.page-break tr:first-child td:first-child::before { content: 'Seitenumbruch'; position: absolute; left: 0; top: -2.2mm; background: #fff; padding-right: 2mm; font-size: 7pt; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+}
 
 /* Im Druck übernimmt der Seitenfuß aus @page (render.ts) die Fußzeile. */
 @media print { footer { display: none; } }

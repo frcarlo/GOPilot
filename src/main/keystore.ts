@@ -27,8 +27,18 @@ export interface KeyStatus {
   backend: string
 }
 
+let osAvailable = false
+
+/**
+ * Prüft einmal beim Start, ob der Schlüsselbund nutzbar ist (nach app.whenReady aufrufen).
+ * Ersetzt das veraltete, synchrone safeStorage.isEncryptionAvailable().
+ */
+export async function initOsProtection(): Promise<void> {
+  osAvailable = await safeStorage.isAsyncEncryptionAvailable()
+}
+
 export function osProtectionAvailable(): { ok: boolean; backend: string } {
-  const ok = safeStorage.isEncryptionAvailable()
+  const ok = osAvailable
   const backend = process.platform === 'linux' ? safeStorage.getSelectedStorageBackend?.() ?? 'unknown' : process.platform === 'win32' ? 'dpapi' : 'keychain'
   // "basic_text" verschlüsselt unter Linux nur mit einem festen Schlüssel: zählt nicht als Schutz.
   return { ok: ok && backend !== 'basic_text', backend }

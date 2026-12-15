@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Issuer } from '../../core/types'
 import { isValidIban, isValidBic } from '../../core/iban'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 
 type Field = { key: keyof Issuer; label: string; wide?: boolean; placeholder?: string }
 
@@ -36,12 +38,11 @@ const groups: { title: string; fields: Field[] }[] = [
 export function Settings(props: { onSaved: () => void }) {
   const [issuer, setIssuer] = useState<Issuer | null>(null)
   const [dirty, setDirty] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => { void window.api.getIssuer().then(setIssuer) }, [])
-  if (!issuer) return <p>Lade …</p>
+  if (!issuer) return <p className="muted" role="status">Lade …</p>
 
-  const set = (k: keyof Issuer, v: string) => { setIssuer({ ...issuer, [k]: v }); setDirty(true); setMsg(null) }
+  const set = (k: keyof Issuer, v: string) => { setIssuer({ ...issuer, [k]: v }); setDirty(true) }
   const ibanBad = issuer.iban.trim() !== '' && !isValidIban(issuer.iban)
   const bicBad = issuer.bic.trim() !== '' && !isValidBic(issuer.bic)
 
@@ -49,25 +50,26 @@ export function Settings(props: { onSaved: () => void }) {
     try {
       setIssuer(await window.api.saveIssuer(issuer))
       setDirty(false)
-      setMsg({ ok: true, text: 'Gespeichert. Gilt für alle Entwürfe und neuen Rechnungen.' })
+      toast.success('Stammdaten gespeichert. Gilt für alle Entwürfe und neuen Rechnungen.')
       props.onSaved()
     } catch (e) {
-      setMsg({ ok: false, text: (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })
+      toast.error((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), { duration: 9000 })
     }
   }
 
   return (
     <div className="settings">
-      <div className="head">
-        <h2>Stammdaten{dirty && <span className="dot" title="Ungespeichert"> ●</span>}</h2>
+      {/* Kopf bleibt beim Scrollen stehen, damit „Speichern“ immer erreichbar ist */}
+      <div className="head sticky -top-6 z-10 -mx-7 mb-0 border-b border-border bg-background/95 px-7 py-3 backdrop-blur-sm">
+        <h2 className="flex items-center gap-2.5">Stammdaten{dirty && <span className="unsaved">Nicht gespeichert</span>}</h2>
         <div className="actions">
-          {msg && <span className={msg.ok ? 'ok' : 'warn'}>{msg.text}</span>}
-          <button className="primary" onClick={save} disabled={!dirty || ibanBad || bicBad}>Speichern</button>
+          {(ibanBad || bicBad) && <span className="text-[13px] text-err">Bitte {ibanBad ? 'IBAN' : 'BIC'} prüfen</span>}
+          <Button variant="default" onClick={save} disabled={!dirty || ibanBad || bicBad} title="Speichern">Speichern</Button>
         </div>
       </div>
       {!issuer.name.trim() && (
         <div className="setup-hint" role="note">
-          <b>Willkommen bei GOPilot.</b> Bitte zuerst die Stammdaten Ihrer Praxis ausfüllen. Pflicht ist mindestens der Name.
+          <b>Willkommen bei GOPilot.</b> Bitte zuerst die Stammdaten deiner Praxis ausfüllen. Pflicht ist mindestens der Name.
           Ohne IBAN erscheint kein GiroCode auf der Rechnung.
         </div>
       )}
@@ -83,10 +85,11 @@ export function Settings(props: { onSaved: () => void }) {
                   value={String(issuer[f.key] ?? '')}
                   placeholder={f.placeholder}
                   className={(f.key === 'iban' && ibanBad) || (f.key === 'bic' && bicBad) ? 'bad' : ''}
+                  aria-invalid={(f.key === 'iban' && ibanBad) || (f.key === 'bic' && bicBad) || undefined}
                   onChange={(e) => set(f.key, e.target.value)}
                 />
-                {f.key === 'iban' && ibanBad && <small className="warn">IBAN ungültig</small>}
-                {f.key === 'bic' && bicBad && <small className="warn">BIC ungültig</small>}
+                {f.key === 'iban' && ibanBad && <small className="text-err">IBAN ungültig (Prüfziffer oder Länge stimmt nicht)</small>}
+                {f.key === 'bic' && bicBad && <small className="text-err">BIC ungültig (8 oder 11 Zeichen)</small>}
               </label>
             ))}
           </fieldset>

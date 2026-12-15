@@ -11,9 +11,35 @@ export function lineCents(line: InvoiceLine): number {
   return gopCents(line.points, line.factor)
 }
 
+export type PricedLine = InvoiceLine & { cents: number }
+
+/** Druckeinheit: ein eingefügtes Paket oder eine einzelne Position. Wird nie über zwei Seiten verteilt. */
+export interface LineBlock {
+  pageBreak: boolean
+  lines: PricedLine[]
+}
+
 export interface LineGroup {
   serviceDate: string
-  lines: (InvoiceLine & { cents: number })[]
+  lines: PricedLine[]
+  blocks: LineBlock[]
+}
+
+/**
+ * Teilt Positionen in Druckeinheiten: aufeinanderfolgende Positionen mit derselben Paket-ID bilden einen Block,
+ * alle anderen stehen einzeln. Ein Seitenumbruch an irgendeiner Position gilt für ihren ganzen Block.
+ */
+export function lineBlocks<T extends InvoiceLine>(lines: T[]): { start: number; lines: T[]; pageBreak: boolean }[] {
+  const out: { start: number; lines: T[]; pageBreak: boolean }[] = []
+  lines.forEach((l, i) => {
+    const last = out.at(-1)
+    const prev = lines[i - 1]
+    if (last && l.pkg && prev?.pkg === l.pkg && prev.serviceDate === l.serviceDate) {
+      last.lines.push(l)
+      last.pageBreak ||= !!l.pageBreak
+    } else out.push({ start: i, lines: [l], pageBreak: !!l.pageBreak })
+  })
+  return out
 }
 
 export interface InvoiceTotals {
@@ -44,8 +70,9 @@ export function computeTotals(invoice: Invoice): InvoiceTotals {
     total += cents
     const last = groups.at(-1)
     if (last && last.serviceDate === line.serviceDate) last.lines.push({ ...line, cents })
-    else groups.push({ serviceDate: line.serviceDate, lines: [{ ...line, cents }] })
+    else groups.push({ serviceDate: line.serviceDate, lines: [{ ...line, cents }], blocks: [] })
   }
+  for (const g of groups) g.blocks = lineBlocks(g.lines).map(({ lines, pageBreak }) => ({ lines, pageBreak }))
   const tax = normalizeTax(invoice.tax)
   const vat = tax.mode === 'vat' ? vatCents(total, tax.rate) : 0
   return {

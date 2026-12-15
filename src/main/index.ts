@@ -4,7 +4,7 @@ import appIcon from '../../resources/icon.png?asset'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Repo } from './db'
-import { KeyStore } from './keystore'
+import { KeyStore, initOsProtection } from './keystore'
 import { decFile, encFile, isEncFile, makeBackup, readBackup } from './crypto'
 import { fitPdf, printHtml } from './pdf'
 import { listLayouts, type LoadedLayout } from '../core/layout'
@@ -51,14 +51,14 @@ function archiveDir(year: string): string {
 }
 
 /** Archivdatei: verschlüsselt und ohne Patientennamen im Dateinamen. */
-const archiveName = (inv: Invoice) => `${inv.kind === 'storno' ? 'Storno_' : ''}${inv.number}.gopilot-pdf`.replace(/[^\w.\-]/g, '_')
+const archiveName = (inv: Invoice) => `${inv.kind === 'storno' ? 'Storno_' : ''}${inv.number}_${inv.id}.gopilot-pdf`.replace(/[^\w.\-]/g, '_')
 const fileName = (inv: Invoice) => `${inv.kind === 'storno' ? 'Storno_' : ''}${inv.number}_${inv.customer.lastName || 'ohne-Name'}.pdf`.replace(/[^\wäöüÄÖÜß.\-]/g, '_')
 
 /** Erzeugt das PDF einer abgeschlossenen Rechnung im Archiv und merkt sich den Pfad. */
 async function archivePdf(id: number): Promise<string> {
   const inv = R().getInvoice(id)
   const path = join(archiveDir(inv.date.slice(0, 4)), archiveName(inv))
-  const { pdf } = await fitPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))
+  const { pdf } = await fitPdf(await renderFor(inv))
   writeFileSync(path, encFile(keys.key!, pdf))
   R().setPdfPath(id, path)
   return path
@@ -147,6 +147,12 @@ function createWindow(): void {
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
+/** Rendert eine Rechnung. Bei Entwürfen wird die laufende Nummer beim Patienten frisch bestimmt (Patienten-Nr. evtl. ungespeichert). */
+function renderFor(inv: Invoice): Promise<string> {
+  const live = inv.status === 'draft' && inv.kind !== 'storno' && R().numberScope() === 'practice' ? { ...inv, patientSeq: R().patientSeq(inv.id, inv.customer.patientNo) } : inv
+  return renderInvoiceHtml(live, layoutFor(inv.layoutId), R().renderOptions(inv))
+}
+
 function registerIpc(): void {
   ipcMain.handle('invoices:list', () => R().listInvoices())
   ipcMain.handle('invoice:get', (_e, id: number) => R().getInvoice(id))
@@ -154,6 +160,7 @@ function registerIpc(): void {
     R().updateDraft(inv)
     return R().getInvoice(inv.id)
   })
+  ipcMain.handle('patient:find', (_e, patientNo: string, invoiceId: number, date?: string) => R().findPatient(patientNo, invoiceId, date))
   ipcMain.handle('invoice:check', (_e, inv: Invoice) => R().checkFinalizable(inv))
   ipcMain.handle('invoice:finalize', async (_e, id: number) => {
     R().finalize(id)
@@ -231,13 +238,13 @@ function registerIpc(): void {
   })
   ipcMain.handle('layout:texts', () => layoutFor('modern').config.texts ?? {})
   ipcMain.handle('layouts:list', () => layouts().map((l) => ({ id: l.config.id, name: l.config.name })))
-  ipcMain.handle('render:html', (_e, inv: Invoice) => renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))
+  ipcMain.handle('render:html', (_e, inv: Invoice) => renderFor(inv))
   ipcMain.handle('invoice:print', async (_e, inv: Invoice) =>
-    printHtml((await fitPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))).html))
+    printHtml((await fitPdf(await renderFor(inv))).html))
   ipcMain.handle('pdf:save', async (_e, inv: Invoice) => {
     const res = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('documents'), fileName(inv)), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (res.canceled || !res.filePath) return null
-    const html = await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv))
+    const html = await renderFor(inv)
     writeFileSync(res.filePath, (await fitPdf(html)).pdf)
     return res.filePath
   })
@@ -302,7 +309,7 @@ async function smokeTest(outDir: string): Promise<void> {
   await new Promise((r) => setTimeout(r, 2500))
   writeFileSync(join(outDir, 'fenster.png'), (await win!.webContents.capturePage()).toPNG())
   const inv = R().getInvoice(R().listInvoices()[0].id)
-  writeFileSync(join(outDir, 'rechnung.pdf'), (await fitPdf(await renderInvoiceHtml(inv, layoutFor(inv.layoutId), R().renderOptions(inv)))).pdf)
+  writeFileSync(join(outDir, 'rechnung.pdf'), (await fitPdf(await renderFor(inv))).pdf)
   app.quit()
 }
 
@@ -315,7 +322,8 @@ function migrateFromBillUI(dbPath: string): void {
   for (const ext of ['-wal', '-shm']) if (existsSync(old + ext)) copyFileSync(old + ext, dbPath + ext)
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
+  await initOsProtection()
   const dataDir = app.getPath('userData')
   mkdirSync(dataDir, { recursive: true })
   dbPath = join(dataDir, 'gopilot.sqlite')

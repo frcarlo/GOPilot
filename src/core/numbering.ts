@@ -42,3 +42,8 @@ export function validateInvoiceNumber(n: string): string | null {
   if (/[\\/:*?"<>|]/.test(v)) return 'Bitte keine Zeichen wie / \\ : * ? " < > | verwenden (Dateinamen im Archiv).'
   return null
 }
+
+/** Patienten-Nr. vergleichbar machen: Leerraum weg, Großbuchstaben („ mus 17 “ = „MUS 17“). */
+export function normalizePatientNo(p: string | null | undefined): string {
+  return (p ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
+}

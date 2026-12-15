@@ -4,10 +4,11 @@ import { computeTotals } from '../core/calc'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 describe('Datenbank', () => {
   it('legt Beispieldaten an und liefert die Rechnung', () => {
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const list = repo.listInvoices()
     expect(list).toHaveLength(1)
     expect(list[0].number).toBe('2-2026') // wie in der Vorlage
@@ -19,15 +20,107 @@ describe('Datenbank', () => {
     expect(codes).toEqual(expect.arrayContaining(['801', '804', '806', '860', '870', '871', '95']))
     repo.close()
   })
-  it('vergibt fortlaufende Nummern', () => {
+  it('speichert Paket-Herkunft und Seitenumbruch je Position', () => {
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
+    const inv = repo.getInvoice(repo.listInvoices()[0].id)
+    inv.lines[0] = { ...inv.lines[0], pkg: 'p1', pkgName: 'Einzeltherapie' }
+    inv.lines[1] = { ...inv.lines[1], pkg: 'p1', pkgName: 'Einzeltherapie', pageBreak: true }
+    repo.updateDraft(inv)
+    const back = repo.getInvoice(inv.id)
+    expect(back.lines[0]).toMatchObject({ pkg: 'p1', pkgName: 'Einzeltherapie' })
+    expect(back.lines[0].pageBreak).toBeUndefined()
+    expect(back.lines[1]).toMatchObject({ pkg: 'p1', pageBreak: true })
+    expect(back.lines[2].pkg).toBeUndefined()
+    repo.close()
+  })
+  it('zählt Rechnungen pro Patient, Rechnungsnummer bleibt praxisweit', () => {
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
+    const base = repo.getInvoice(repo.listInvoices()[0].id)
+    const mk = (patientNo: string, date: string) => {
+      const customerId = repo.createCustomer({ ...base.customer, patientNo })
+      return repo.createInvoice({ date, issuerId: base.issuer.id, customerId, diagnosis: '', lines: base.lines })
+    }
+    const a1 = mk('17', '2026-12-10')
+    const b1 = mk('22', '2026-12-10')
+    const a2 = mk(' 17 ', '2026-12-11')
+    expect(repo.getInvoice(a1).patientSeq).toBe(1)
+    expect(repo.getInvoice(b1).patientSeq).toBe(1)
+    expect(repo.getInvoice(a2).patientSeq).toBe(2)
+    // Nummern bleiben eindeutig und fortlaufend über alle Patienten
+    expect([a1, b1, a2].map((id) => repo.getInvoice(id).number)).toEqual(['3-2026', '4-2026', '5-2026'])
+    // Später angelegter Entwurf zuerst abgeschlossen: bekommt die nächste feste Nummer, keine doppelte
+    expect(repo.finalize(a2).patientSeq).toBe(1)
+    expect(repo.finalize(a1).patientSeq).toBe(2)
+    expect(repo.getInvoice(mk('17', '2026-12-12')).patientSeq).toBe(3)
+    // Storno zählt nicht als eigene Patientenrechnung
+    const sid = repo.cancel(a1, '2026-12-13')
+    expect(repo.getInvoice(sid).patientSeq).toBeUndefined()
+    expect(repo.findPatient('17', -1)).toMatchObject({ count: 3, seq: 4, customer: { lastName: base.customer.lastName, patientNo: '17' } })
+    expect(repo.listInvoices().find((e) => e.id === b1)?.patientNo).toBe('22')
+    repo.close()
+  })
+  it('Nummernkreis pro Patient: jeder Patient beginnt bei 1', () => {
     const repo = new Repo(':memory:', undefined, { demo: true })
+    expect(repo.numberScope()).toBe('patient')
+    const base = repo.getInvoice(repo.listInvoices()[0].id)
+    const mk = (patientNo: string, date: string) => {
+      const customerId = repo.createCustomer({ ...base.customer, patientNo })
+      return repo.createInvoice({ date, issuerId: base.issuer.id, customerId, diagnosis: '', lines: base.lines })
+    }
+    const a1 = mk('17', '2026-12-10')
+    const b1 = mk('22', '2026-12-10')
+    const a2 = mk(' 17 ', '2026-12-11')
+    expect([a1, b1, a2].map((id) => repo.getInvoice(id).number)).toEqual(['1-2026', '1-2026', '2-2026'])
+    expect(repo.finalize(a1).number).toBe('1-2026')
+    expect(repo.finalize(b1).number).toBe('1-2026')
+    expect(repo.getInvoice(a1).patientSeq).toBeUndefined() // Nummer sagt es schon
+    // Gleiche Nummer beim selben Patienten nicht erlaubt, bei anderen schon
+    expect(() => repo.updateDraft({ ...repo.getInvoice(a2), number: '1-2026' })).toThrow(/bei diesem Patienten/)
+    // Neues Jahr: Zähler beginnt neu
+    expect(repo.getInvoice(mk('17', '2027-01-05')).number).toBe('1-2027')
+    // Patienten-Nr. im Entwurf ändern: Nummer folgt dem neuen Patienten
+    const draft = repo.getInvoice(a2)
+    repo.updateDraft({ ...draft, customer: { ...draft.customer, patientNo: '22' } })
+    expect(repo.getInvoice(a2).number).toBe('2-2026')
+    expect(repo.findPatient('22', -1, '2026-12-20').number).toBe('3-2026')
+    // Storno läuft im Nummernkreis des Patienten
+    const sid = repo.cancel(a1, '2026-12-13')
+    expect(repo.getInvoice(sid).number).toBe('2-2026')
+    // Storno gelöscht: Original wieder offen, das gleichnamige Original des anderen Patienten bleibt unberührt
+    repo.cancel(b1, '2026-12-13')
+    expect(repo.deleteInvoice(sid, { allowFinal: true })).toMatchObject({ number: '2-2026', numberFreed: true })
+    expect(repo.getInvoice(a1).status).toBe('final')
+    expect(repo.getInvoice(b1).status).toBe('cancelled')
+    // Ohne Patienten-Nr. kein Abschluss
+    const none = repo.createInvoice({ date: '2026-12-14', issuerId: base.issuer.id, customerId: repo.createCustomer({ ...base.customer, patientNo: '' }), diagnosis: '', lines: base.lines })
+    expect(() => repo.finalize(none)).toThrow(/Patienten-Nr\. fehlt/)
+    repo.close()
+  })
+  it('alte Datenbank: Rechnungsnummer verliert UNIQUE, Daten bleiben', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'gp-')), 'old.db')
+    const old = new Repo(file, undefined, { demo: true, numberScope: 'practice' })
+    const n = old.listInvoices().length
+    old.close()
+    const raw = new DatabaseSync(file)
+    const sql = (raw.prepare("SELECT sql FROM sqlite_master WHERE name='invoice'").get() as { sql: string }).sql
+    raw.exec('PRAGMA foreign_keys=OFF; BEGIN;' + sql.replace('number TEXT NOT NULL,', 'number TEXT NOT NULL UNIQUE,').replace('CREATE TABLE invoice', 'CREATE TABLE inv2') + '; INSERT INTO inv2 SELECT * FROM invoice; DROP TABLE invoice; ALTER TABLE inv2 RENAME TO invoice; COMMIT;')
+    expect((raw.prepare("SELECT sql FROM sqlite_master WHERE name='invoice'").get() as { sql: string }).sql).toContain('UNIQUE')
+    raw.close()
+    const repo = new Repo(file)
+    expect(repo.listInvoices().length).toBe(n)
+    expect(repo.getInvoice(repo.listInvoices()[0].id).lines.length).toBeGreaterThan(0)
+
+    repo.close()
+  })
+  it('vergibt fortlaufende Nummern', () => {
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     const id = repo.createInvoice({ date: '2026-12-10', issuerId: inv.issuer.id, customerId: inv.customer.id, diagnosis: '', lines: inv.lines })
     expect(repo.getInvoice(id).number).toBe('3-2026')
     repo.close()
   })
   it('ändert die Stammdaten des Rechnungsstellers', () => {
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const i = repo.getIssuer()
     repo.updateIssuer({ ...i, name: 'Dr. Neu', iban: 'DE02 1203 0000 0000 2020 51' })
     expect(repo.getIssuer()).toMatchObject({ name: 'Dr. Neu', iban: 'DE02 1203 0000 0000 2020 51' })
@@ -35,7 +128,7 @@ describe('Datenbank', () => {
     repo.close()
   })
   it('speichert den Empfänger mit der Rechnung', () => {
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     repo.updateDraft({ ...inv, diagnosis: '', customer: { ...inv.customer, salutation: 'Herr', lastName: 'Beispiel', street: 'Neuer Weg 1' } })
     const back = repo.getInvoice(inv.id)
@@ -44,7 +137,7 @@ describe('Datenbank', () => {
     repo.close()
   })
   it('schließt ab, sperrt, markiert bezahlt, storniert und kopiert', () => {
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const id = repo.listInvoices()[0].id
     const fin = repo.finalize(id)
     expect(fin.status).toBe('final')
@@ -70,7 +163,7 @@ describe('Datenbank', () => {
     repo.close()
   })
   it('meldet fehlende Angaben vor dem Abschließen', () => {
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     expect(repo.checkFinalizable(inv)).toEqual([])
     const bad = { ...inv, lines: [], customer: { ...inv.customer, lastName: '' } }
@@ -85,7 +178,7 @@ describe('Rechnungstext', () => {
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
     const layout = loadLayout(join(process.cwd(), 'layouts', 'modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     const many = await renderInvoiceHtml(inv, layout)
     expect(many).toContain('<p class="salutation">Sehr geehrte Frau Mustermann,</p>')
@@ -104,7 +197,7 @@ describe('Gestaltung', () => {
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
     const layout = loadLayout(join(process.cwd(), 'layouts', 'modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     return { layout, renderInvoiceHtml, repo, inv }
   }
@@ -178,7 +271,7 @@ describe('Titel', () => {
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
     const layout = loadLayout(join(process.cwd(), 'layouts', 'modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const inv = repo.getInvoice(repo.listInvoices()[0].id)
     expect(inv.customer.title).toBe('')
     repo.updateDraft({ ...inv, customer: { ...inv.customer, title: 'Dr.' } })
@@ -197,7 +290,7 @@ describe('Titel', () => {
 
 describe('Löschen und Archivieren', () => {
   it('löscht nur Entwürfe und gibt die letzte Nummer wieder frei', () => {
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const seed = repo.getInvoice(repo.listInvoices()[0].id)
     const mk = () => {
       const cid = repo.createCustomer({ salutation: 'Frau', firstName: '', lastName: 'X', street: '', city: '', diagnosis: '' })
@@ -219,7 +312,7 @@ describe('Löschen und Archivieren', () => {
     repo.close()
   })
   it('löscht abgeschlossene Rechnungen und Stornos nach Bestätigung', () => {
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const id = repo.listInvoices()[0].id
     repo.finalize(id)
     const sid = repo.cancel(id, '2026-12-12')
@@ -234,7 +327,7 @@ describe('Löschen und Archivieren', () => {
     repo.close()
   })
   it('archiviert abgeschlossene Rechnungen und holt sie zurück', () => {
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const id = repo.listInvoices()[0].id
     expect(() => repo.setArchived(id, true)).toThrow(/Entwürfe/)
     repo.finalize(id)
@@ -249,7 +342,7 @@ describe('Löschen und Archivieren', () => {
 describe('Leistungspakete', () => {
   it('Standard, Speichern, Prüfung und Positionen aus dem Katalog', async () => {
     const { packageLines, parseCodes, normalizePackages } = await import('../core/packages')
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     expect(repo.getPackages()).toEqual([{ name: 'Einzeltherapie', items: [{ code: '870' }, { code: '801' }] }])
     const { lines, missing } = packageLines(repo.getPackages()[0], repo.listCatalog(), '2026-12-11')
     expect(missing).toEqual([])
@@ -271,7 +364,7 @@ describe('Leistungspakete', () => {
 
   it('wählt bei doppelten Ziffern genau die gespeicherte Variante (A812)', async () => {
     const { packageLines } = await import('../core/packages')
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const a812 = repo.listCatalog().filter((c) => c.code === 'A812')
     expect(a812.length).toBe(4)
     const pick = a812[2]
@@ -289,7 +382,7 @@ describe('Umsatzsteuer', () => {
     const { loadLayout } = await import('../core/layout')
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const id = repo.listInvoices()[0].id
     const inv = repo.getInvoice(id)
     expect(inv.tax).toEqual({ mode: 'exempt', rate: 19 })
@@ -320,7 +413,7 @@ describe('Umsatzsteuer', () => {
 
 describe('Analogziffern', () => {
   it('Standardkatalog hat A812 viermal, keine 812 mehr; Bearbeiten per id', () => {
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const cat = repo.listCatalog()
     expect(cat.filter((c) => c.code === 'A812').map((c) => c.text.split(',')[0])).toEqual(expect.arrayContaining(['Psychotherapeutische Sprechstunde', 'Psychotherapeutische Akutbehandlung', 'Psychotherapeutische Kurzzeittherapie', 'Gruppenpsychotherapeutische Kurzzeittherapie (2–9 Teilnehmer)']))
     expect(cat.some((c) => c.code === '812')).toBe(false)
@@ -343,7 +436,7 @@ describe('Analogziffern', () => {
       INSERT INTO catalog_item(code,schedule,text,points,default_factor) VALUES('812','GOP','Notfallbehandlung bei akuter Dekompensation oder Suizidversuch',500,'2.3');
       INSERT INTO catalog_item(code,schedule,text,points,default_factor) VALUES('999','FREI','Eigene Leistung',100,'1.0');`)
     old.close()
-    const repo = new Repo(file, undefined, { demo: true })
+    const repo = new Repo(file, undefined, { demo: true, numberScope: 'practice' })
     const cat = repo.listCatalog()
     expect(cat.some((c) => c.code === '812')).toBe(false)
     expect(cat.some((c) => c.code === '999')).toBe(true)
@@ -358,7 +451,7 @@ describe('Gestaltung pro Rechnung', () => {
     const { renderInvoiceHtml } = await import('../core/render')
     const { join } = await import('node:path')
     const layout = loadLayout(join(__dirname, '../../layouts/modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const id = repo.listInvoices()[0].id
     const inv = repo.getInvoice(id)
     repo.updateDraft({ ...inv, design: { texts: { intro: 'Für die Begutachtung berechne ich:' }, columns: { points: true }, accent: '#8c2f4a' } })
@@ -394,7 +487,7 @@ describe('Schriftgröße Überschrift und Praxisname', () => {
     const { renderInvoiceHtml } = await import('../core/render')
     const { mergeDesign } = await import('../core/design')
     const layout = loadLayout(join(__dirname, '../../layouts/modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     expect(repo.getDesign()).toMatchObject({ titleSize: 13, practiceSize: 13 })
     // alte Einstellung ohne Werte: 1,3 × Grundschrift wie bisher
     expect(mergeDesign({ fontSize: 11 })).toMatchObject({ titleSize: 14.5, practiceSize: 14.5 })
@@ -416,7 +509,7 @@ describe('Überschrift mit Rechnungsnummer', () => {
     const { loadLayout } = await import('../core/layout')
     const { renderInvoiceHtml } = await import('../core/render')
     const layout = loadLayout(join(__dirname, '../../layouts/modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const id = repo.listInvoices()[0].id
     let inv = repo.getInvoice(id)
     expect(await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))).toContain('<h1>Rechnung 2-2026</h1>')
@@ -432,7 +525,7 @@ describe('Zeitraum ausblenden', () => {
     const { loadLayout } = await import('../core/layout')
     const { renderInvoiceHtml } = await import('../core/render')
     const layout = loadLayout(join(__dirname, '../../layouts/modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const id = repo.listInvoices()[0].id
     let inv = repo.getInvoice(id)
     expect(await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))).toContain('<span>Zeitraum</span>')
@@ -449,7 +542,7 @@ describe('Briefkopf als Block', () => {
     const { loadLayout } = await import('../core/layout')
     const { renderInvoiceHtml } = await import('../core/render')
     const layout = loadLayout(join(__dirname, '../../layouts/modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     repo.setDesign({ ...repo.getDesign(), headerAlign: 'block-right' })
     expect(repo.getDesign().headerAlign).toBe('block-right')
     const id = repo.listInvoices()[0].id
@@ -467,7 +560,7 @@ describe('Schriftstärke im Briefkopf', () => {
     const { loadLayout } = await import('../core/layout')
     const { renderInvoiceHtml } = await import('../core/render')
     const layout = loadLayout(join(__dirname, '../../layouts/modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     expect(repo.getDesign()).toMatchObject({ practiceWeight: 'bold', nameWeight: 'normal' })
     const id = repo.listInvoices()[0].id
     let inv = repo.getInvoice(id)
@@ -495,7 +588,7 @@ describe('Praxistext im Briefkopf ausblenden', () => {
     const { loadLayout } = await import('../core/layout')
     const { renderInvoiceHtml } = await import('../core/render')
     const layout = loadLayout(join(__dirname, '../../layouts/modern'))
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const id = repo.listInvoices()[0].id
     let inv = repo.getInvoice(id)
     expect(await renderInvoiceHtml(inv, layout, repo.renderOptions(inv))).toContain('<span class="who')
@@ -516,7 +609,7 @@ describe('Rechnungsnummer von Hand', () => {
     expect(parseCounter('{n}-{yyyy}', '7-2026', '2026-12-11')).toBe(7)
     expect(parseCounter('RE-{yy}{mm}-{n:2}', 'RE-2612-05', '2026-12-11')).toBe(5)
     expect(parseCounter('{n}-{yyyy}', 'Sonder-1', '2026-12-11')).toBeNull()
-    const repo = new Repo(':memory:', undefined, { demo: true })
+    const repo = new Repo(':memory:', undefined, { demo: true, numberScope: 'practice' })
     const a = repo.getInvoice(repo.listInvoices()[0].id) // 2-2026
     const b = repo.createInvoice({ date: '2026-12-10', issuerId: a.issuer.id, customerId: a.customer.id, diagnosis: '', lines: a.lines }) // 3-2026
     expect(() => repo.updateDraft({ ...repo.getInvoice(b), number: '2-2026' })).toThrow(/schon vergeben/)
@@ -536,7 +629,7 @@ describe('Rechnungsnummer von Hand', () => {
 
 describe('Neuinstallation', () => {
   it('startet mit leeren Stammdaten, ohne Empfänger und ohne Rechnung', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { numberScope: 'practice' })
     const i = repo.getIssuer()
     expect([i.practice, i.name, i.role, i.street, i.city, i.iban, i.taxNo]).toEqual(['', '', '', '', '', '', ''])
     expect(repo.listInvoices()).toEqual([])
@@ -546,7 +639,7 @@ describe('Neuinstallation', () => {
 
   it('lässt eine bestehende Datenbank unverändert', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'gopilot-')), 'alt.sqlite')
-    const demo = new Repo(file, undefined, { demo: true })
+    const demo = new Repo(file, undefined, { demo: true, numberScope: 'practice' })
     const name = demo.getIssuer().name
     demo.close()
     const again = new Repo(file)
@@ -556,7 +649,7 @@ describe('Neuinstallation', () => {
   })
 
   it('verlangt Stammdaten vor dem Abschließen', () => {
-    const repo = new Repo(':memory:')
+    const repo = new Repo(':memory:', undefined, { numberScope: 'practice' })
     expect(repo.checkFinalizable({ issuer: repo.getIssuer(), lines: [], customer: { lastName: 'X', street: 'a', city: 'b' } } as never)).toContain('Die Stammdaten der Praxis fehlen (Rubrik Stammdaten).')
     repo.close()
   })

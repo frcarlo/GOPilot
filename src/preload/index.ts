@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ServicePackage } from '../core/packages'
-import type { CatalogItem, Invoice, Issuer, TaxSetting } from '../core/types'
+import type { CatalogItem, Customer, Invoice, Issuer, TaxSetting } from '../core/types'
 import type { InvoiceSettings, InvoiceSummary } from '../main/db'
 import type { Design } from '../core/design'
 import type { KeyStatus } from '../main/keystore'
@@ -9,6 +9,7 @@ const api = {
   listInvoices: (): Promise<InvoiceSummary[]> => ipcRenderer.invoke('invoices:list'),
   getInvoice: (id: number): Promise<Invoice> => ipcRenderer.invoke('invoice:get', id),
   saveInvoice: (inv: Invoice): Promise<Invoice> => ipcRenderer.invoke('invoice:save', inv),
+  findPatient: (patientNo: string, invoiceId: number, date?: string): Promise<{ customer: Omit<Customer, 'id'> | null; seq: number | undefined; count: number; number?: string }> => ipcRenderer.invoke('patient:find', patientNo, invoiceId, date),
   checkInvoice: (inv: Invoice): Promise<string[]> => ipcRenderer.invoke('invoice:check', inv),
   finalizeInvoice: (id: number): Promise<Invoice> => ipcRenderer.invoke('invoice:finalize', id),
   setPaid: (id: number, paid: boolean): Promise<Invoice> => ipcRenderer.invoke('invoice:paid', id, paid),
@@ -23,7 +24,7 @@ const api = {
   getDesign: (): Promise<Design> => ipcRenderer.invoke('design:get'),
   setDesign: (d: Design): Promise<Design> => ipcRenderer.invoke('design:set', d),
   getInvoiceSettings: (): Promise<InvoiceSettings> => ipcRenderer.invoke('invoiceSettings:get'),
-  setInvoiceSettings: (v: { numberPattern: string; defaultDueDays: number; defaultTax?: TaxSetting }): Promise<InvoiceSettings> => ipcRenderer.invoke('invoiceSettings:set', v),
+  setInvoiceSettings: (v: { numberPattern: string; defaultDueDays: number; defaultTax?: TaxSetting; numberScope?: 'patient' | 'practice' }): Promise<InvoiceSettings> => ipcRenderer.invoke('invoiceSettings:set', v),
   layoutTexts: (): Promise<Record<string, string>> => ipcRenderer.invoke('layout:texts'),
   securityStatus: (): Promise<KeyStatus> => ipcRenderer.invoke('security:status'),
   unlock: (pw: string): Promise<boolean> => ipcRenderer.invoke('security:unlock', pw),

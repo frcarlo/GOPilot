@@ -69,13 +69,19 @@ export function packageHint(p: ServicePackage): string {
 }
 
 /** Positionen eines Pakets für ein Datum, mit Text, Punkten und Faktor aus dem Katalog. */
+/** Kurze, zufällige ID für ein eingefügtes Paket (nur innerhalb einer Rechnung eindeutig nötig). */
+export function newPackageId(): string {
+  return Math.random().toString(36).slice(2, 10)
+}
+
 export function packageLines(pkg: ServicePackage, catalog: CatalogItem[], date: string): { lines: InvoiceLine[]; missing: string[] } {
   const lines: InvoiceLine[] = []
   const missing: string[] = []
+  const id = newPackageId()
   for (const item of pkg.items) {
     const it = findPackageItem(catalog, item)
     if (!it) { missing.push(item.text ? `${item.code} (${item.text})` : item.code); continue }
-    lines.push({ serviceDate: date, code: it.code, text: it.text, points: it.points, factor: it.defaultFactor ?? '2.3', fixedCents: it.fixedCents })
+    lines.push({ serviceDate: date, code: it.code, text: it.text, points: it.points, factor: it.defaultFactor ?? '2.3', fixedCents: it.fixedCents, pkg: id, pkgName: pkg.name })
   }
   return { lines, missing }
 }

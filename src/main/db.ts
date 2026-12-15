@@ -3,7 +3,7 @@ import type { CatalogItem, Customer, Invoice, InvoiceLine, Issuer, TaxSetting } 
 import { DEFAULT_TAX, normalizeTax, vatCents } from '../core/tax'
 import { emptyIssuer, seedCatalog, seedCustomer, seedIssuer, seedLines } from '../core/seed'
 import { REMOVED_STANDARD, standardCatalog, STANDARD_CATALOG_VERSION } from '../core/gop-catalog'
-import { formatInvoiceNumber, nextCounter, parseCounter, validateInvoiceNumber } from '../core/numbering'
+import { formatInvoiceNumber, nextCounter, normalizePatientNo, parseCounter, validateInvoiceNumber } from '../core/numbering'
 import { lineCents } from '../core/calc'
 import { DEFAULT_PACKAGES, normalizePackages, type ServicePackage } from '../core/packages'
 import { decField, encField, isEncrypted } from './crypto'
@@ -20,14 +20,14 @@ CREATE TABLE IF NOT EXISTS issuer (
 );
 CREATE TABLE IF NOT EXISTS customer (
   id INTEGER PRIMARY KEY, salutation TEXT, first_name TEXT, last_name TEXT NOT NULL,
-  street TEXT, city TEXT, diagnosis TEXT
+  street TEXT, city TEXT, diagnosis TEXT, patient_no TEXT
 );
 CREATE TABLE IF NOT EXISTS catalog_item (
   id INTEGER PRIMARY KEY, code TEXT NOT NULL, schedule TEXT NOT NULL DEFAULT 'GOP', text TEXT NOT NULL,
   points INTEGER, default_factor TEXT, fixed_cents INTEGER, UNIQUE(schedule, code, text)
 );
 CREATE TABLE IF NOT EXISTS invoice (
-  id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, date TEXT NOT NULL, due_days INTEGER NOT NULL DEFAULT 14,
+  id INTEGER PRIMARY KEY, number TEXT NOT NULL, date TEXT NOT NULL, due_days INTEGER NOT NULL DEFAULT 14,
   status TEXT NOT NULL DEFAULT 'draft', layout_id TEXT NOT NULL DEFAULT 'modern', diagnosis TEXT,
   issuer_id INTEGER NOT NULL REFERENCES issuer(id), customer_id INTEGER NOT NULL REFERENCES customer(id),
   snapshot TEXT -- eingefrorene Rechnung (JSON), sobald final
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS invoice (
 CREATE TABLE IF NOT EXISTS invoice_line (
   id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES invoice(id) ON DELETE CASCADE, pos INTEGER NOT NULL,
   service_date TEXT NOT NULL, code TEXT NOT NULL, text TEXT NOT NULL, points INTEGER, factor TEXT, fixed_cents INTEGER,
-  justification TEXT
+  justification TEXT, page_break INTEGER NOT NULL DEFAULT 0, pkg_id TEXT, pkg_name TEXT
 );
 CREATE TABLE IF NOT EXISTS text_block (key TEXT PRIMARY KEY, text TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -51,7 +51,7 @@ const toIssuer = (r: Row): Issuer => ({
   iban: r.iban as string, bic: r.bic as string
 })
 /** Felder mit Gesundheits- bzw. Personendaten, die verschlüsselt gespeichert werden. */
-const CUSTOMER_SECRET = ['title', 'first_name', 'last_name', 'street', 'city', 'diagnosis'] as const
+const CUSTOMER_SECRET = ['title', 'first_name', 'last_name', 'street', 'city', 'diagnosis', 'patient_no'] as const
 const toCatalog = (r: Row): CatalogItem => ({
   id: r.id as number, code: r.code as string, schedule: r.schedule as CatalogItem['schedule'], text: r.text as string,
   points: r.points as number | null, defaultFactor: r.default_factor as string | null, fixedCents: r.fixed_cents as number | null
@@ -59,6 +59,7 @@ const toCatalog = (r: Row): CatalogItem => ({
 
 export interface InvoiceSettings {
   numberPattern: string
+  numberScope: 'patient' | 'practice'
   defaultDueDays: number
   defaultTax: TaxSetting
   nextNumber: string
@@ -74,6 +75,7 @@ export interface InvoiceSummary {
   kind: string
   archived: boolean
   customerName: string
+  patientNo: string
   totalCents: number
 }
 
@@ -85,14 +87,16 @@ export class Repo {
   /**
    * @param key Datenschlüssel (32 Byte). Ohne Schlüssel bleibt alles Klartext (Tests, alte Versionen).
    * @param opts.demo Neue Datenbank mit Beispiel-Praxis, -Empfänger und -Rechnung füllen (Tests, Demo).
+   * @param opts.numberScope Nummernkreis festlegen (Tests).
    *   Ohne demo startet eine neue Datenbank mit leeren Stammdaten. Bestehende Datenbanken bleiben unverändert.
    */
-  constructor(file: string, key?: Buffer, opts: { demo?: boolean } = {}) {
+  constructor(file: string, key?: Buffer, opts: { demo?: boolean; numberScope?: 'patient' | 'practice' } = {}) {
     this.key = key ?? null
     this.db = new DatabaseSync(file)
     this.db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;')
     this.db.exec(SCHEMA)
     this.migrate()
+    if (opts.numberScope) this.setSetting('number_scope', opts.numberScope)
     this.seedIfEmpty(opts.demo === true)
     this.ensureStandardCatalog()
     this.encryptExisting()
@@ -126,7 +130,8 @@ export class Repo {
   private toCustomer(r: Row): Customer {
     return {
       id: r.id as number, salutation: r.salutation as string, title: this.d(r.title), firstName: this.d(r.first_name),
-      lastName: this.d(r.last_name), street: this.d(r.street), city: this.d(r.city), diagnosis: this.d(r.diagnosis)
+      lastName: this.d(r.last_name), street: this.d(r.street), city: this.d(r.city), diagnosis: this.d(r.diagnosis),
+      ...(r.patient_no ? { patientNo: this.d(r.patient_no) } : {})
     }
   }
 
@@ -193,8 +198,26 @@ export class Repo {
     add('archived', 'INTEGER NOT NULL DEFAULT 0')
     add('tax', 'TEXT')
     add('design', 'TEXT')
+    add('patient_seq', 'INTEGER')
     const ccols = new Set((this.db.prepare('PRAGMA table_info(customer)').all() as Row[]).map((r) => r.name as string))
     if (!ccols.has('title')) this.db.exec("ALTER TABLE customer ADD COLUMN title TEXT NOT NULL DEFAULT ''")
+    if (!ccols.has('patient_no')) this.db.exec('ALTER TABLE customer ADD COLUMN patient_no TEXT')
+    const lcols = new Set((this.db.prepare('PRAGMA table_info(invoice_line)').all() as Row[]).map((r) => r.name as string))
+    if (!lcols.has('page_break')) this.db.exec('ALTER TABLE invoice_line ADD COLUMN page_break INTEGER NOT NULL DEFAULT 0')
+    if (!lcols.has('pkg_id')) this.db.exec('ALTER TABLE invoice_line ADD COLUMN pkg_id TEXT; ALTER TABLE invoice_line ADD COLUMN pkg_name TEXT')
+    // Nummernkreis pro Patient: dieselbe Nummer darf bei verschiedenen Patienten vorkommen.
+    const isql = (this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='invoice'").get() as Row).sql as string
+    if (/number TEXT NOT NULL UNIQUE/.test(isql)) {
+      this.db.exec('PRAGMA foreign_keys = OFF')
+      try {
+        this.db.exec(`BEGIN;
+          ${isql.replace('number TEXT NOT NULL UNIQUE', 'number TEXT NOT NULL').replace(/^CREATE TABLE\s+"?invoice"?/, 'CREATE TABLE invoice_new')};
+          INSERT INTO invoice_new SELECT * FROM invoice;
+          DROP TABLE invoice;
+          ALTER TABLE invoice_new RENAME TO invoice;
+          COMMIT;`)
+      } catch (e) { this.db.exec('ROLLBACK'); throw e } finally { this.db.exec('PRAGMA foreign_keys = ON') }
+    }
   }
 
   /** Transaktion über SAVEPOINT, daher auch verschachtelt nutzbar. */
@@ -248,7 +271,14 @@ export class Repo {
   }
 
   /** Vergibt die nächste Nummer und legt einen Entwurf an. */
-  createInvoice(input: { date: string; issuerId: number; customerId: number; diagnosis: string; lines: InvoiceLine[]; layoutId?: string; dueDays?: number; tax?: TaxSetting; design?: InvoiceDesign }): number {
+  createInvoice(input: { date: string; issuerId: number; customerId: number; diagnosis: string; lines: InvoiceLine[]; layoutId?: string; dueDays?: number; tax?: TaxSetting; design?: InvoiceDesign; practiceNumber?: boolean }): number {
+    const c = this.db.prepare('SELECT patient_no FROM customer WHERE id = ?').get(input.customerId) as Row | undefined
+    const patientNo = c?.patient_no ? this.d(c.patient_no) : ''
+    // Pro Patient; Ausnahme: Storno einer Rechnung ohne Patienten-Nr. läuft im Praxis-Nummernkreis.
+    if (this.numberScope() === 'patient' && !(input.practiceNumber && !normalizePatientNo(patientNo))) {
+      const number = this.patientNumber(-1, patientNo, input.date)
+      return this.tx(() => this.insertInvoice(number, input))
+    }
     const pattern = this.setting('number_pattern', '{n}-{yyyy}')
     let counter = nextCounter(Number(this.setting('number_counter', '0')), Number(this.setting('number_year', '0')), input.date, pattern)
     let number = formatInvoiceNumber(pattern, counter, input.date)
@@ -256,23 +286,63 @@ export class Repo {
     const taken = this.db.prepare('SELECT 1 FROM invoice WHERE number = ?')
     while (taken.get(number)) number = formatInvoiceNumber(pattern, ++counter, input.date)
     return this.tx(() => {
-      const id = Number(this.db.prepare(
-        'INSERT INTO invoice(number,date,due_days,layout_id,diagnosis,issuer_id,customer_id,tax,design) VALUES(?,?,?,?,?,?,?,?,?)'
-      ).run(number, input.date, input.dueDays ?? this.getDefaultDueDays(), input.layoutId ?? 'modern', this.e(input.diagnosis), input.issuerId, input.customerId,
-        JSON.stringify(normalizeTax(input.tax ?? this.getDefaultTax())), this.designJson(input.design)).lastInsertRowid)
-      this.replaceLines(id, input.lines)
+      const id = this.insertInvoice(number, input)
       this.setSetting('number_counter', String(counter))
       this.setSetting('number_year', input.date.slice(0, 4))
       return id
     })
   }
 
+  private insertInvoice(number: string, input: Parameters<Repo['createInvoice']>[0]): number {
+    const id = Number(this.db.prepare(
+      'INSERT INTO invoice(number,date,due_days,layout_id,diagnosis,issuer_id,customer_id,tax,design) VALUES(?,?,?,?,?,?,?,?,?)'
+    ).run(number, input.date, input.dueDays ?? this.getDefaultDueDays(), input.layoutId ?? 'modern', this.e(input.diagnosis), input.issuerId, input.customerId,
+      JSON.stringify(normalizeTax(input.tax ?? this.getDefaultTax())), this.designJson(input.design)).lastInsertRowid)
+    this.replaceLines(id, input.lines)
+    return id
+  }
+
+  /** 'patient': jeder Patient hat seinen eigenen Nummernkreis (1-2026, 2-2026 …); 'practice': einer für die ganze Praxis. */
+  numberScope(): 'patient' | 'practice' {
+    return this.setting('number_scope', 'patient') === 'practice' ? 'practice' : 'patient'
+  }
+
+  /** Alle Belege (auch Storno) mit Patienten-Nr. Verschlüsselt, daher Abgleich hier statt in SQL. */
+  private patientDocs(p: string, exceptId: number): { id: number; number: string; date: string }[] {
+    if (!p) return []
+    return (this.db.prepare('SELECT i.id, i.number, i.date, c.patient_no FROM invoice i JOIN customer c ON c.id = i.customer_id WHERE c.patient_no IS NOT NULL').all() as Row[])
+      .filter((r) => r.id !== exceptId && normalizePatientNo(this.d(r.patient_no)) === p)
+      .map((r) => ({ id: r.id as number, number: r.number as string, date: r.date as string }))
+  }
+
+  /**
+   * Nächste Nummer im Nummernkreis des Patienten: höchster Zähler seiner Belege + 1
+   * (bei Format mit Jahr nur Belege desselben Jahres). Ohne Patienten-Nr.: erste Nummer, vorläufig.
+   */
+  patientNumber(invoiceId: number, patientNo: string | undefined, date: string): string {
+    const pattern = this.setting('number_pattern', '{n}-{yyyy}')
+    const yearly = /\{yy(yy)?\}/.test(pattern)
+    const docs = this.patientDocs(normalizePatientNo(patientNo), invoiceId)
+    const counters = docs.filter((r) => !yearly || r.date.slice(0, 4) === date.slice(0, 4)).map((r) => parseCounter(pattern, r.number, r.date) ?? 0)
+    let n = Math.max(0, ...counters) + 1
+    const taken = new Set(docs.map((r) => r.number))
+    while (taken.has(formatInvoiceNumber(pattern, n, date))) n++
+    return formatInvoiceNumber(pattern, n, date)
+  }
+
+  /** Ist die Nummer schon vergeben? Pro Patient nur bei diesem Patienten, sonst praxisweit. */
+  private numberTaken(number: string, invoiceId: number, patientNo: string | undefined): boolean {
+    const p = normalizePatientNo(patientNo)
+    if (this.numberScope() === 'patient') return this.patientDocs(p, invoiceId).some((r) => r.number === number)
+    return !!this.db.prepare('SELECT 1 FROM invoice WHERE number = ? AND id <> ?').get(number, invoiceId)
+  }
+
   replaceLines(invoiceId: number, lines: InvoiceLine[]): void {
     this.db.prepare('DELETE FROM invoice_line WHERE invoice_id = ?').run(invoiceId)
     const ins = this.db.prepare(
-      'INSERT INTO invoice_line(invoice_id,pos,service_date,code,text,points,factor,fixed_cents,justification) VALUES(?,?,?,?,?,?,?,?,?)'
+      'INSERT INTO invoice_line(invoice_id,pos,service_date,code,text,points,factor,fixed_cents,justification,page_break,pkg_id,pkg_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)'
     )
-    lines.forEach((l, pos) => ins.run(invoiceId, pos, l.serviceDate, l.code, l.text, l.points, l.factor, l.fixedCents, l.justification ?? null))
+    lines.forEach((l, pos) => ins.run(invoiceId, pos, l.serviceDate, l.code, l.text, l.points, l.factor, l.fixedCents, l.justification ?? null, l.pageBreak ? 1 : 0, l.pkg ?? null, l.pkg ? l.pkgName ?? null : null))
   }
 
   /** Speichert Kopf und Positionen eines Entwurfs. Fertige Rechnungen sind gesperrt. */
@@ -280,15 +350,24 @@ export class Repo {
     const cur = this.db.prepare('SELECT status, number FROM invoice WHERE id = ?').get(inv.id) as Row | undefined
     if (!cur) throw new Error(`Rechnung ${inv.id} nicht gefunden`)
     if (cur.status !== 'draft') throw new Error('Fertige Rechnungen können nicht mehr geändert werden')
-    const number = inv.number?.trim()
+    const perPatient = this.numberScope() === 'patient'
+    const patientNo = inv.customer ? inv.customer.patientNo : this.getInvoice(inv.id).customer.patientNo
+    let number = inv.number?.trim()
+    // Pro Patient: Wechselt die Patienten-Nr. und wurde die Nummer nicht von Hand geändert, folgt sie dem neuen Patienten.
+    if (perPatient && inv.customer && (number === undefined || number === cur.number)) {
+      const before = this.db.prepare('SELECT c.patient_no FROM invoice i JOIN customer c ON c.id = i.customer_id WHERE i.id = ?').get(inv.id) as Row
+      if (normalizePatientNo(before.patient_no ? this.d(before.patient_no) : '') !== normalizePatientNo(patientNo)) number = this.patientNumber(inv.id, patientNo, inv.date)
+    }
     if (number !== undefined && number !== cur.number) {
       const err = validateInvoiceNumber(number)
       if (err) throw new Error(err)
-      if (this.db.prepare('SELECT 1 FROM invoice WHERE number = ? AND id <> ?').get(number, inv.id)) throw new Error(`Die Rechnungsnummer ${number} ist schon vergeben.`)
+      if (this.numberTaken(number, inv.id, patientNo)) throw new Error(perPatient && normalizePatientNo(patientNo) ? `Die Rechnungsnummer ${number} ist bei diesem Patienten schon vergeben.` : `Die Rechnungsnummer ${number} ist schon vergeben.`)
     }
     this.tx(() => {
       if (number !== undefined && number !== cur.number) {
         this.db.prepare('UPDATE invoice SET number=? WHERE id=?').run(number, inv.id)
+      }
+      if (!perPatient && number !== undefined && number !== cur.number) {
         // Passt die Nummer zum Format und liegt sie über dem Zähler, zählt die automatische Vergabe ab dort weiter.
         const pattern = this.setting('number_pattern', '{n}-{yyyy}')
         const n = parseCounter(pattern, number, inv.date)
@@ -325,13 +404,54 @@ export class Repo {
 
   createCustomer(c: Omit<Customer, 'id'>): number {
     return Number(this.db.prepare(
-      'INSERT INTO customer(salutation,title,first_name,last_name,street,city,diagnosis) VALUES(?,?,?,?,?,?,?)'
-    ).run(c.salutation, this.e(c.title), this.e(c.firstName), this.e(c.lastName), this.e(c.street), this.e(c.city), this.e(c.diagnosis)).lastInsertRowid)
+      'INSERT INTO customer(salutation,title,first_name,last_name,street,city,diagnosis,patient_no) VALUES(?,?,?,?,?,?,?,?)'
+    ).run(c.salutation, this.e(c.title), this.e(c.firstName), this.e(c.lastName), this.e(c.street), this.e(c.city), this.e(c.diagnosis), this.patientNoValue(c.patientNo)).lastInsertRowid)
   }
 
   updateCustomer(c: Customer): void {
-    this.db.prepare('UPDATE customer SET salutation=?, title=?, first_name=?, last_name=?, street=?, city=?, diagnosis=? WHERE id=?')
-      .run(c.salutation, this.e(c.title), this.e(c.firstName), this.e(c.lastName), this.e(c.street), this.e(c.city), this.e(c.diagnosis), c.id)
+    this.db.prepare('UPDATE customer SET salutation=?, title=?, first_name=?, last_name=?, street=?, city=?, diagnosis=?, patient_no=? WHERE id=?')
+      .run(c.salutation, this.e(c.title), this.e(c.firstName), this.e(c.lastName), this.e(c.street), this.e(c.city), this.e(c.diagnosis), this.patientNoValue(c.patientNo), c.id)
+  }
+
+  private patientNoValue(p: string | undefined): string | null {
+    const v = normalizePatientNo(p)
+    return v ? this.e(v) : null
+  }
+
+  /** Alle Rechnungen (ohne Stornorechnungen) mit ihrer Patienten-Nr. Verschlüsselt, daher Abgleich hier statt in SQL. */
+  private patientInvoices(): { id: number; date: string; status: string; seq: number | null; patientNo: string; customer: Row }[] {
+    return (this.db.prepare(
+      `SELECT i.id, i.date, i.status, i.patient_seq, c.* , i.id AS inv_id FROM invoice i JOIN customer c ON c.id = i.customer_id
+       WHERE i.kind <> 'storno' AND c.patient_no IS NOT NULL`
+    ).all() as Row[]).map((r) => ({ id: r.inv_id as number, date: r.date as string, status: r.status as string, seq: (r.patient_seq as number | null) ?? null, patientNo: normalizePatientNo(this.d(r.patient_no)), customer: r }))
+      .filter((r) => r.patientNo)
+  }
+
+  /**
+   * Laufende Nummer einer Rechnung beim Patienten. Abgeschlossene behalten ihre feste Nummer.
+   * Ein Entwurf bekommt vorläufig: höchste feste Nummer + 1 + Anzahl älterer Entwürfe desselben Patienten
+   * (invoiceId ≤ 0: noch nicht angelegte Rechnung, zählt nach allen Entwürfen).
+   * Beim Abschließen zählt nur der Bestand an festen Nummern, so entstehen keine doppelten.
+   */
+  patientSeq(invoiceId: number, patientNo: string | undefined, final = false): number | undefined {
+    const p = normalizePatientNo(patientNo)
+    if (!p) return undefined
+    const same = this.patientInvoices().filter((r) => r.patientNo === p && r.id !== invoiceId)
+    const done = same.filter((r) => r.status !== 'draft')
+    const base = Math.max(0, done.length, ...done.map((r) => r.seq ?? 0))
+    if (final) return base + 1
+    return base + 1 + same.filter((r) => r.status === 'draft' && (invoiceId <= 0 || r.id < invoiceId)).length
+  }
+
+  /** Letzte Anschrift eines Patienten (für „Daten übernehmen“) und die nächste laufende Nummer. */
+  findPatient(patientNo: string, invoiceId: number, date?: string): { customer: Omit<Customer, 'id'> | null; seq: number | undefined; count: number; number?: string } {
+    const p = normalizePatientNo(patientNo)
+    const same = p ? this.patientInvoices().filter((r) => r.patientNo === p && r.id !== invoiceId).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id) : []
+    const last = same.at(-1)
+    let customer: Omit<Customer, 'id'> | null = null
+    if (last) { const { id: _id, ...c } = this.toCustomer(last.customer); customer = c }
+    const number = this.numberScope() === 'patient' && p ? this.patientNumber(invoiceId, p, date ?? this.now().slice(0, 10)) : undefined
+    return { customer, seq: this.patientSeq(invoiceId, p), count: same.length, number }
   }
 
   private now(): string {
@@ -345,6 +465,10 @@ export class Repo {
     if (inv.lines.length === 0) problems.push('Die Rechnung hat keine Positionen.')
     if (!inv.customer.lastName.trim()) problems.push('Der Name des Empfängers fehlt.')
     if (!inv.customer.street.trim() || !inv.customer.city.trim()) problems.push('Die Anschrift des Empfängers ist unvollständig.')
+    if (this.numberScope() === 'patient' && inv.kind !== 'storno') {
+      if (!normalizePatientNo(inv.customer.patientNo)) problems.push('Die Patienten-Nr. fehlt. Rechnungsnummern werden pro Patient vergeben.')
+      else if (this.numberTaken(inv.number, inv.id, inv.customer.patientNo)) problems.push(`Die Rechnungsnummer ${inv.number} ist bei diesem Patienten schon vergeben.`)
+    }
     inv.lines.forEach((l, i) => {
       if (!l.text.trim()) problems.push(`Position ${i + 1}: Leistungstext fehlt.`)
       if (l.fixedCents == null && (l.points == null || !l.factor)) problems.push(`Position ${i + 1}: Punkte und Faktor oder Festpreis fehlen.`)
@@ -361,8 +485,9 @@ export class Repo {
     const at = this.now()
     // Gestaltung einfrieren, damit spätere Änderungen in der Rubrik Gestaltung die Rechnung nicht verändern.
     const eff = this.renderOptions(inv)
-    const snap: Invoice = { ...inv, status: 'final', finalizedAt: at, design: { ...(inv.design ?? {}), frozen: eff.design, accent: eff.accent } }
-    this.db.prepare("UPDATE invoice SET status='final', finalized_at=?, snapshot=? WHERE id=? AND status='draft'").run(at, this.e(JSON.stringify(snap)), id)
+    const patientSeq = inv.kind === 'storno' || this.numberScope() === 'patient' ? undefined : this.patientSeq(id, inv.customer.patientNo, true)
+    const snap: Invoice = { ...inv, patientSeq, status: 'final', finalizedAt: at, design: { ...(inv.design ?? {}), frozen: eff.design, accent: eff.accent } }
+    this.db.prepare("UPDATE invoice SET status='final', finalized_at=?, snapshot=?, patient_seq=? WHERE id=? AND status='draft'").run(at, this.e(JSON.stringify(snap)), patientSeq ?? null, id)
     return this.getInvoice(id)
   }
 
@@ -391,7 +516,7 @@ export class Repo {
       ...l, points: null, factor: l.factor, fixedCents: -lineCentsSafe(l)
     }))
     return this.tx(() => {
-      const sid = this.createInvoice({ date: today, issuerId: orig.issuer.id, customerId: orig.customer.id, diagnosis: orig.diagnosis, lines, layoutId: orig.layoutId, dueDays: 0, tax: orig.tax ?? { ...DEFAULT_TAX }, design: orig.design })
+      const sid = this.createInvoice({ date: today, issuerId: orig.issuer.id, customerId: orig.customer.id, diagnosis: orig.diagnosis, lines, layoutId: orig.layoutId, dueDays: 0, tax: orig.tax ?? { ...DEFAULT_TAX }, design: orig.design, practiceNumber: true })
       this.db.prepare("UPDATE invoice SET kind='storno', ref_number=? WHERE id=?").run(orig.number, sid)
       this.finalize(sid)
       const storno = this.getInvoice(sid)
@@ -415,10 +540,15 @@ export class Repo {
       this.db.prepare('DELETE FROM invoice_line WHERE invoice_id = ?').run(id)
       this.db.prepare('DELETE FROM invoice WHERE id = ?').run(id)
       if (r.kind === 'storno' && r.ref_number) {
-        this.db.prepare("UPDATE invoice SET status='final', ref_number=NULL WHERE number=? AND status='cancelled' AND ref_number=?").run(r.ref_number as string, r.number as string)
+        this.db.prepare("UPDATE invoice SET status='final', ref_number=NULL WHERE number=? AND status='cancelled' AND ref_number=? AND customer_id=?").run(r.ref_number as string, r.number as string, r.customer_id as number)
       }
+      const cust = this.db.prepare('SELECT patient_no FROM customer WHERE id = ?').get(r.customer_id as number) as Row | undefined
+      const patientNo = normalizePatientNo(cust?.patient_no ? this.d(cust.patient_no) : '')
       const used = this.db.prepare('SELECT 1 FROM invoice WHERE customer_id = ?').get(r.customer_id as number)
       if (!used) this.db.prepare('DELETE FROM customer WHERE id = ?').run(r.customer_id as number)
+      if (this.numberScope() === 'patient' && patientNo) {
+        return { number: r.number as string, numberFreed: this.patientNumber(-1, patientNo, r.date as string) === r.number, pdfPath: (r.pdf_path as string) ?? undefined }
+      }
       const pattern = this.setting('number_pattern', '{n}-{yyyy}')
       const counter = Number(this.setting('number_counter', '0'))
       const year = this.setting('number_year', '0')
@@ -458,11 +588,11 @@ export class Repo {
       totals.set(l.invoice_id as number, (totals.get(l.invoice_id as number) ?? 0) + cents)
     }
     return (this.db.prepare(
-      `SELECT i.id, i.number, i.date, i.status, i.kind, i.archived, c.title, c.first_name, c.last_name
+      `SELECT i.id, i.number, i.date, i.status, i.kind, i.archived, c.title, c.first_name, c.last_name, c.patient_no
        FROM invoice i JOIN customer c ON c.id = i.customer_id ORDER BY i.date DESC, i.id DESC`
     ).all() as Row[]).map((r) => ({
       id: r.id as number, number: r.number as string, date: r.date as string, status: r.status as string,
-      kind: r.kind as string, archived: Boolean(r.archived), customerName: [this.d(r.title), this.d(r.first_name), this.d(r.last_name)].filter(Boolean).join(' '), totalCents: this.gross(totals.get(r.id as number) ?? 0, taxes.get(r.id as number))
+      kind: r.kind as string, archived: Boolean(r.archived), customerName: [this.d(r.title), this.d(r.first_name), this.d(r.last_name)].filter(Boolean).join(' '), patientNo: r.patient_no ? this.d(r.patient_no) : '', totalCents: this.gross(totals.get(r.id as number) ?? 0, taxes.get(r.id as number))
     }))
   }
 
@@ -481,12 +611,15 @@ export class Repo {
     const lines = (this.db.prepare('SELECT * FROM invoice_line WHERE invoice_id = ? ORDER BY pos').all(id) as Row[]).map((l) => ({
       serviceDate: l.service_date as string, code: l.code as string, text: l.text as string,
       points: l.points as number | null, factor: l.factor as string | null, fixedCents: l.fixed_cents as number | null,
-      justification: (l.justification as string) ?? undefined
+      justification: (l.justification as string) ?? undefined,
+      ...(l.page_break ? { pageBreak: true } : {}),
+      ...(l.pkg_id ? { pkg: l.pkg_id as string, pkgName: (l.pkg_name as string) ?? undefined } : {})
     }))
     return {
       id, number: r.number as string, date: r.date as string, dueDays: r.due_days as number,
       layoutId: r.layout_id as string, diagnosis: this.d(r.diagnosis), tax: this.parseTax(r.tax), design: this.parseDesign(r.design),
-      issuer, customer, lines, ...live
+      issuer, customer, lines, ...live,
+      ...(r.kind !== 'storno' && customer.patientNo && this.numberScope() === 'practice' ? { patientSeq: this.patientSeq(id, customer.patientNo) } : {})
     }
   }
 
@@ -516,15 +649,17 @@ export class Repo {
     const lastYear = Number(this.setting('number_year', '0'))
     const today = new Date().toISOString().slice(0, 10)
     const counter = nextCounter(lastCounter, lastYear, today, numberPattern)
-    return { numberPattern, defaultDueDays: this.getDefaultDueDays(), defaultTax: this.getDefaultTax(), nextNumber: formatInvoiceNumber(numberPattern, counter, today), lastCounter, lastYear }
+    if (this.numberScope() === 'patient') return { numberPattern, numberScope: 'patient', defaultDueDays: this.getDefaultDueDays(), defaultTax: this.getDefaultTax(), nextNumber: formatInvoiceNumber(numberPattern, 1, today), lastCounter: 0, lastYear: 0 }
+    return { numberPattern, numberScope: 'practice', defaultDueDays: this.getDefaultDueDays(), defaultTax: this.getDefaultTax(), nextNumber: formatInvoiceNumber(numberPattern, counter, today), lastCounter, lastYear }
   }
 
-  setInvoiceSettings(s: { numberPattern: string; defaultDueDays: number; defaultTax?: TaxSetting }): void {
+  setInvoiceSettings(s: { numberPattern: string; defaultDueDays: number; defaultTax?: TaxSetting; numberScope?: 'patient' | 'practice' }): void {
     const err = validateNumberPattern(s.numberPattern)
     if (err) throw new Error(err)
     const days = Math.round(Number(s.defaultDueDays))
     if (!Number.isFinite(days) || days < 0 || days > 365) throw new Error('Das Zahlungsziel muss zwischen 0 und 365 Tagen liegen.')
     this.setSetting('number_pattern', s.numberPattern.trim())
+    if (s.numberScope) this.setSetting('number_scope', s.numberScope)
     this.setSetting('default_due_days', String(days))
     if (s.defaultTax) this.setSetting('default_tax', JSON.stringify(normalizeTax(s.defaultTax)))
   }

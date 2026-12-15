@@ -3,11 +3,13 @@ import type { Invoice } from '../../core/types'
 import { ACCENT_PRESETS } from '../../core/color'
 import { FONTS, FONT_WEIGHTS, type FontWeight, HEADER_ALIGNS, TEXT_PLACEHOLDERS, type Design, type FontChoice, type HeaderAlign, type InvoiceDesign } from '../../core/design'
 import { TEXT_FIELDS, sizeOptions } from './Design'
+import { X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 /** Anzahl der Abweichungen vom Standard (für Knopf und Kopfzeile). */
 export function designCount(o: InvoiceDesign | undefined): number {
   if (!o) return 0
-  return (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (o.practiceWeight ? 1 : 0) + (o.nameWeight ? 1 : 0) + (o.roleWeight ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0) + (typeof o.showPeriod === 'boolean' ? 1 : 0) + (typeof o.showBrandText === 'boolean' ? 1 : 0) + (o.headerAlign ? 1 : 0)
+  return (o.font ? 1 : 0) + (o.accent ? 1 : 0) + (o.titleSize ? 1 : 0) + (o.practiceSize ? 1 : 0) + (o.practiceWeight ? 1 : 0) + (o.nameWeight ? 1 : 0) + (o.roleWeight ? 1 : 0) + (typeof o.girocode === 'boolean' ? 1 : 0) + (typeof o.showPeriod === 'boolean' ? 1 : 0) + (typeof o.showPatient === 'boolean' ? 1 : 0) + (typeof o.showBrandText === 'boolean' ? 1 : 0) + (o.headerAlign ? 1 : 0)
     + Object.keys(o.columns ?? {}).length + Object.keys(o.texts ?? {}).length
 }
 
@@ -41,7 +43,7 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
           <h2>Gestaltung dieser Rechnung</h2>
           <span className="muted">{frozen ? 'Beim Abschließen eingefroren' : count ? `${count} ${count === 1 ? 'Abweichung' : 'Abweichungen'} vom Standard` : 'Wie Standard'}</span>
         </div>
-        <button className="link close" onClick={props.onClose} title="Schließen" aria-label="Gestaltung schließen">✕</button>
+        <Button variant="ghost" size="icon" onClick={props.onClose} title="Schließen" aria-label="Gestaltung schließen"><X /></Button>
       </header>
       <div className="inv-design-body">
         <div className="fgrid two">
@@ -102,6 +104,8 @@ export function InvoiceDesignPanel(props: { invoice: Invoice; editable: boolean;
             onChange={(e) => set({ girocode: e.target.checked === base.girocode ? undefined : e.target.checked })} />GiroCode</label>
           <label className="check"><input type="checkbox" disabled={dis} checked={o.showPeriod ?? eff.showPeriod}
             onChange={(e) => set({ showPeriod: e.target.checked === base.showPeriod ? undefined : e.target.checked })} />Zeitraum</label>
+          <label className="check"><input type="checkbox" disabled={dis} checked={o.showPatient ?? eff.showPatient}
+            onChange={(e) => set({ showPatient: e.target.checked === base.showPatient ? undefined : e.target.checked })} />Patienten-Nr.</label>
           <label className="check"><input type="checkbox" disabled={dis} checked={o.showBrandText ?? eff.showBrandText}
             onChange={(e) => set({ showBrandText: e.target.checked === base.showBrandText ? undefined : e.target.checked })} />Praxistext im Briefkopf</label>
         </div>

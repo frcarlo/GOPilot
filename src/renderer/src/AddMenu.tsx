@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment } from 'react'
+import { ChevronUp } from 'lucide-react'
 import { IconPlus } from './Icons'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 export interface MenuItem {
   label: string
@@ -10,69 +13,27 @@ export interface MenuItem {
   onSelect: () => void
 }
 
-/** Knopf mit aufklappendem Menü (öffnet nach oben), per Maus und Tastatur bedienbar. */
+/** Knopf mit aufklappendem Menü (öffnet nach oben). Tastatur, Tippsuche und Fensterrand übernimmt Radix. */
 export function AddMenu(props: { label: string; items: MenuItem[] }) {
-  const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
-  const btn = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
-  const enabled = props.items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0)
-
-  const close = (focusButton = true) => { setOpen(false); if (focusButton) btn.current?.focus() }
-  const show = (which: 'first' | 'last' = 'first') => { setActive((which === 'first' ? enabled[0] : enabled.at(-1)) ?? 0); setOpen(true) }
-
-  useEffect(() => {
-    if (!open) return
-    menu.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.focus()
-  }, [open, active])
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    return () => window.removeEventListener('mousedown', onDown)
-  }, [open])
-
-  const move = (d: number) => {
-    if (!enabled.length) return
-    const pos = enabled.indexOf(active)
-    setActive(enabled[(pos + d + enabled.length) % enabled.length])
-  }
-  const pick = (i: number) => { const it = props.items[i]; if (!it || it.disabled) return; close(); it.onSelect() }
-
   return (
-    <div className="add-menu">
-      <button ref={btn} aria-haspopup="menu" aria-expanded={open} className={open ? 'on' : ''}
-        onClick={() => (open ? close() : show())}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowUp') { e.preventDefault(); show('last') }
-          if (e.key === 'ArrowDown') { e.preventDefault(); show('first') }
-        }}>
-        <IconPlus />{props.label}<span className="caret" aria-hidden>▾</span>
-      </button>
-      {open && (
-        <div ref={menu} role="menu" className="menu-pop"
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); move(1) }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
-            else if (e.key === 'Home') { e.preventDefault(); setActive(enabled[0]) }
-            else if (e.key === 'End') { e.preventDefault(); setActive(enabled.at(-1)!) }
-            else if (e.key === 'Escape') { e.preventDefault(); close() }
-            else if (e.key === 'Tab') close(false)
-          }}>
-          {props.items.map((it, i) => (
-            <div key={i}>
-              {it.separatorBefore && <div className="menu-sep" role="separator" />}
-              <button role="menuitem" data-i={i} tabIndex={i === active ? 0 : -1} disabled={it.disabled} aria-disabled={it.disabled}
-                title={it.title} onMouseEnter={() => !it.disabled && setActive(i)} onClick={() => pick(i)}>
-                <span className="lbl">{it.label}</span>
-                {it.hint && <span className="hint">{it.hint}</span>}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button className="group">
+          <IconPlus />{props.label}
+          <ChevronUp className="-mr-1 size-3.5 opacity-60 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="min-w-[280px]">
+        {props.items.map((it, i) => (
+          <Fragment key={i}>
+            {it.separatorBefore && <DropdownMenuSeparator />}
+            <DropdownMenuItem disabled={it.disabled} title={it.title} onSelect={it.onSelect} className="flex-col items-start gap-px">
+              <span className="font-semibold">{it.label}</span>
+              {it.hint && <span className="text-xs text-muted-foreground">{it.hint}</span>}
+            </DropdownMenuItem>
+          </Fragment>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

@@ -26,6 +26,9 @@ export function sizeOptions(current?: number) {
 
 /** Eigene Rubrik „Gestaltung“: Farbe, Schrift, Briefkopf, Tabelle, Fußzeile, Texte, Nummern. Änderungen gelten sofort. */
 import { TaxPicker } from './TaxPicker'
+import { confirmDialog } from '@/components/confirm'
+import { GuidesToggle, useGuides } from '@/components/guides-toggle'
+import { withGuides } from '../../core/guides'
 
 export function Design(props: { accent: string | null; onAccent: (hex: string) => Promise<void>; invoice: Invoice | null; theme: ThemeMode; onTheme: (m: ThemeMode) => void; palette: Palette; onPalette: (p: Palette) => void }) {
   const [design, setDesign] = useState<DesignT | null>(null)
@@ -36,6 +39,7 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
   const [hexDraft, setHexDraft] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [html, setHtml] = useState('')
+  const [guides, setGuides] = useGuides()
   const saveTimer = useRef<number | undefined>(undefined)
   // Miniaturen zeigen die Primärfarbe so, wie die App sie hell bzw. dunkel tatsächlich rendert.
   const { light: { accent: miniLight }, dark: { accent: miniDark } } = accentPalette(props.accent ?? DEFAULT_ACCENT)
@@ -97,7 +101,14 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           <h2>Gestaltung</h2>
           <div className="actions">
             {msg && <span className={msg.ok ? 'ok' : 'warn'}>{msg.text}</span>}
-            <button onClick={() => { save({ ...DEFAULT_DESIGN, texts: {} }); void props.onAccent(DEFAULT_ACCENT) }} title="Farbe, Schrift, Briefkopf, Spalten, Fußzeile und Texte zurücksetzen">Alles auf Standard</button>
+            <button onClick={async () => {
+              if (!(await confirmDialog({
+                title: 'Gestaltung auf Standard zurücksetzen?',
+                description: ['Farbe, Schrift, Briefkopf, Spalten, Fußzeile und alle eigenen Textbausteine werden zurückgesetzt. Auch das Logo wird entfernt.', 'Abgeschlossene Rechnungen und archivierte PDFs ändern sich nicht.'],
+                confirmLabel: 'Zurücksetzen', destructive: true
+              }))) return
+              save({ ...DEFAULT_DESIGN, texts: {} }); void props.onAccent(DEFAULT_ACCENT)
+            }} title="Farbe, Schrift, Briefkopf, Spalten, Fußzeile und Texte zurücksetzen">Alles auf Standard</button>
           </div>
         </div>
         <p className="muted">Änderungen gelten sofort für die Vorschau, Entwürfe und neue PDFs. Bereits archivierte PDFs bleiben unverändert.</p>
@@ -274,6 +285,7 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           </div>
           <Check label="GiroCode (QR-Code zum Bezahlen)" checked={design.girocode} onChange={(v) => patch({ girocode: v })} />
           <Check label="Zeitraum im Infokasten" checked={design.showPeriod} onChange={(v) => patch({ showPeriod: v })} />
+          <Check label="Patienten-Nr. und laufende Rechnung des Patienten im Infokasten" checked={design.showPatient} onChange={(v) => patch({ showPatient: v })} />
         </fieldset>
 
         <fieldset>
@@ -285,7 +297,7 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
           {TEXT_FIELDS.map((f) => {
             const custom = design.texts[f.key]
             return (
-              <label key={f.key} className="text-field">
+              <label key={f.key} className="text-block">
                 <span className="lbl">{f.label}{custom != null && <button className="link" onClick={(e) => { e.preventDefault(); const t = { ...design.texts }; delete t[f.key]; patch({ texts: t }) }}>Standard</button>}</span>
                 <textarea rows={f.rows ?? 1} value={custom ?? defaults[f.key] ?? ''} onChange={(e) => {
                   const v = e.target.value
@@ -311,6 +323,20 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
               <small className="muted">Steuerfrei druckt den Hinweis unter der Summe (Text unter „Texte“ änderbar). Mit Steuersatz zeigt die Rechnung Netto, Umsatzsteuer und Gesamtbetrag.</small>
             </div>
           )}
+          {inv && (
+            <label className="scope">Nummernkreis
+              <select value={inv.numberScope} onChange={async (e) => {
+                const numberScope = e.target.value as 'patient' | 'practice'
+                try {
+                  setInv(await window.api.setInvoiceSettings({ numberPattern: inv.numberPattern, defaultDueDays: inv.defaultDueDays, numberScope }))
+                  setMsg({ ok: true, text: 'Gespeichert. Gilt für neue Rechnungen und Entwürfe, abgeschlossene behalten ihre Nummer.' })
+                } catch (err) { setMsg({ ok: false, text: cleanError(err) }) }
+              }}>
+                <option value="patient">Pro Patient: jeder Patient beginnt bei 1 (braucht Patienten-Nr.)</option>
+                <option value="practice">Praxisweit: eine fortlaufende Nummer für alle</option>
+              </select>
+            </label>
+          )}
           <div className="num-row">
             <label>Format der Rechnungsnummer
               <input value={patternDraft} className={patternErr ? 'bad' : ''} onChange={(e) => setPatternDraft(e.target.value)} />
@@ -320,7 +346,7 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
             </label>
             <button className="primary" disabled={!invDirty || !!patternErr || daysErr} onClick={saveInvoiceSettings}>Speichern</button>
           </div>
-          {patternErr ? <small className="warn">{patternErr}</small> : <small className="muted">Nächste Nummer: <b>{inv && patternDraft === inv.numberPattern ? inv.nextNumber : inv && previewNumber(patternDraft, inv)}</b></small>}
+          {patternErr ? <small className="warn">{patternErr}</small> : <small className="muted">{inv?.numberScope === 'patient' ? 'Erste Nummer eines Patienten' : 'Nächste Nummer'}: <b>{inv && patternDraft === inv.numberPattern ? inv.nextNumber : inv && previewNumber(patternDraft, inv)}</b></small>}
           <div className="chips">
             {NUMBER_EXAMPLES.map((p) => <button key={p} className="chip" onClick={() => setPatternDraft(p)}>{p}</button>)}
           </div>
@@ -332,7 +358,10 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
         {props.invoice?.design && Object.keys(props.invoice.design).length > 0 && (
           <p className="muted small preview-note">Die Vorschau zeigt den Standard. Rechnung {props.invoice.number} hat eine eigene Gestaltung, die dort weiter gilt.</p>
         )}
-        {html ? <iframe title="Vorschau" srcDoc={html.replace('</head>', '<style>@media screen{html{zoom:.55}}</style></head>')} sandbox="" /> : <p className="muted">Öffne eine Rechnung, um hier die Vorschau zu sehen.</p>}
+        {html ? <>
+          <iframe title="Vorschau" srcDoc={(guides ? withGuides(html) : html).replace('</head>', '<style>@media screen{html{zoom:.55}}</style></head>')} sandbox="" />
+          <GuidesToggle on={guides} onChange={setGuides} className="top-auto bottom-3" />
+        </> : <p className="muted">Öffne eine Rechnung, um hier die Vorschau zu sehen.</p>}
       </div>
     </div>
   )
@@ -341,5 +370,5 @@ export function Design(props: { accent: string | null; onAccent: (hex: string) =
 /** Nächste Nummer, wenn das neue Format gespeichert würde (gleicher Zähler wie beim Anlegen). */
 function previewNumber(pattern: string, s: InvoiceSettings): string {
   const today = new Date().toISOString().slice(0, 10)
-  return formatInvoiceNumber(pattern, nextCounter(s.lastCounter, s.lastYear, today, pattern), today)
+  return formatInvoiceNumber(pattern, s.numberScope === 'patient' ? 1 : nextCounter(s.lastCounter, s.lastYear, today, pattern), today)
 }

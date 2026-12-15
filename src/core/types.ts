@@ -28,6 +28,8 @@ export interface Customer {
   street: string
   city: string
   diagnosis: string
+  /** Patienten-Nr. der Praxis (frei wählbar). Gleiche Nummer = gleicher Patient. */
+  patientNo?: string
 }
 
 /** Eintrag im Leistungskatalog (GOP/GOÄ-Ziffer oder Festpreis). */
@@ -49,6 +51,11 @@ export interface InvoiceLine {
   factor: string | null // Dezimalstring, z. B. "2.3"
   fixedCents: number | null
   justification?: string // Begründung bei Faktor > 2,3
+  /** Manueller Seitenumbruch: diese Position beginnt auf einer neuen Seite. */
+  pageBreak?: boolean
+  /** Herkunft aus einem Paket: gleiche ID = gleiches eingefügtes Paket. Diese Positionen bleiben im Druck zusammen. */
+  pkg?: string
+  pkgName?: string
 }
 
 export interface TaxSetting {
@@ -70,6 +77,8 @@ export interface Invoice {
   kind?: 'invoice' | 'storno'
   /** Bei Storno: Nummer der aufgehobenen Rechnung. Bei storniertem Original: Nummer der Stornorechnung. */
   refNumber?: string
+  /** Laufende Nummer der Rechnung für diesen Patienten (1, 2, 3 …). Im Entwurf vorläufig, beim Abschließen fest. */
+  patientSeq?: number
   finalizedAt?: string
   paidAt?: string
   pdfPath?: string

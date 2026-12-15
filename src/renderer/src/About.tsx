@@ -1,42 +1,46 @@
 import { useEffect, useState } from 'react'
+import { ExternalLink } from 'lucide-react'
 import { LogoMark } from './Icons'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 
 type Info = Awaited<ReturnType<typeof window.api.appInfo>>
 
 /** „Über GOPilot“: Version, Hinweise zu Daten und Lizenzen. Öffnet über Menü Hilfe oder die Versionsangabe in der Seitenleiste. */
-export function About(props: { onClose: () => void }) {
+export function About(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [info, setInfo] = useState<Info | null>(null)
-  useEffect(() => { void window.api.appInfo().then(setInfo) }, [])
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') props.onClose() }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [props.onClose])
+  useEffect(() => { if (props.open && !info) void window.api.appInfo().then(setInfo) }, [props.open, info])
 
   return (
-    <div className="modal-backdrop" onClick={props.onClose}>
-      <div className="modal about" role="dialog" aria-modal="true" aria-labelledby="about-title" onClick={(e) => e.stopPropagation()}>
-        <div className="about-head">
-          <span className="about-logo"><LogoMark /></span>
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="w-[min(460px,92vw)]">
+        <div className="flex items-center gap-3.5">
+          <LogoMark size={44} />
           <div>
-            <h2 id="about-title">GOP<span>ilot</span></h2>
-            <div className="about-ver">Version {info?.version ?? '…'}</div>
+            <DialogTitle className="text-2xl tracking-[-.02em]">GOP<span className="text-primary">ilot</span></DialogTitle>
+            <div className="text-muted-foreground tabular-nums">Version {info?.version ?? '…'}</div>
           </div>
         </div>
-        <p>Privatrechnungen für Psychotherapie nach GOP/GOÄ. Alle Daten bleiben verschlüsselt auf diesem Rechner.</p>
-        <p>
-          <a href={info ? `${info.repo}/releases` : undefined} target="_blank" rel="noreferrer">Neue Versionen auf GitHub</a>
-        </p>
+        <DialogDescription className="text-foreground">
+          Privatrechnungen für Psychotherapie nach GOP/GOÄ. Alle Daten bleiben verschlüsselt auf diesem Rechner.
+        </DialogDescription>
         {info && (
-          <dl className="about-tech">
-            <dt>System</dt><dd>{info.platform}</dd>
-            <dt>Electron</dt><dd>{info.electron} (Chromium {info.chrome}, Node {info.node})</dd>
-            <dt>Datenordner</dt><dd className="path">{info.dataDir}</dd>
+          <a href={`${info.repo}/releases`} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1.5 text-primary underline-offset-4 hover:underline">
+            Neue Versionen auf GitHub<ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        )}
+        {info && (
+          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-panel px-3 py-2.5 text-xs text-muted-foreground">
+            <dt className="font-semibold">System</dt><dd className="m-0">{info.platform}</dd>
+            <dt className="font-semibold">Electron</dt><dd className="m-0">{info.electron} (Chromium {info.chrome}, Node {info.node})</dd>
+            <dt className="font-semibold">Datenordner</dt><dd className="m-0 break-all select-text">{info.dataDir}</dd>
           </dl>
         )}
-        <p className="muted small">Schriften Source Sans 3, Source Serif 4 und Inter unter der SIL Open Font License 1.1.</p>
-        <div className="about-actions"><button className="primary" onClick={props.onClose} autoFocus>Schließen</button></div>
-      </div>
-    </div>
+        <p className="m-0 text-xs text-muted-foreground">Schriften Source Sans 3, Source Serif 4 und Inter unter der SIL Open Font License 1.1.</p>
+        <DialogFooter>
+          <DialogClose asChild><Button variant="default">Schließen</Button></DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

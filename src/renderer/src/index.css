@@ -1,0 +1,80 @@
+/*
+ * Einstieg für alle Styles der Oberfläche.
+ * Reihenfolge der Ebenen: theme → base → components (bisheriges styles.css) → utilities.
+ * Tailwind-Utilities gewinnen damit immer gegen die alten Klassen.
+ * Tailwinds Preflight bleibt bewusst weg: styles.css verlässt sich auf Browser-Standards
+ * (Abstände von p, Listen, Überschriften). Eine kleine Grundlage steht unten in @layer base.
+ *
+ * Achtung bei neuen Klassen in styles.css: Namen, die auch Tailwind-Utilities sind
+ * (grid, block, hidden, table, text-<farbe> …), werden von Tailwind überschrieben.
+ * Deshalb heißt die Tabellenklasse .data-table und nicht .grid.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+@import "./styles.css" layer(components);
+
+/* Dunkelmodus hängt an data-theme (gesetzt in theme.ts), nicht an prefers-color-scheme. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * shadcn/ui-Tokens zeigen auf die bestehenden Variablen in styles.css.
+ * So wirken Hell/Dunkel, die sechs Farbschemata und die frei wählbare Primärfarbe
+ * (accentCss) automatisch auch in allen shadcn-Komponenten und Tailwind-Klassen.
+ */
+@theme inline {
+  --font-sans: var(--font-ui);
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: var(--bg);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--bg);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent);
+  --color-primary-hover: var(--accent-hover);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--hover);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--panel);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--accent-soft);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--err);
+  --color-destructive-soft: var(--err-bg);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--focus);
+
+  /* App-eigene Tokens */
+  --color-panel: var(--panel);
+  --color-field: var(--field);
+  --color-hover: var(--hover);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-bg);
+  --color-err: var(--err);
+  --color-err-soft: var(--err-bg);
+
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --shadow-panel: var(--shadow);
+  --shadow-pop: 0 10px 30px rgb(0 0 0 / .18);
+}
+
+:root {
+  --font-ui: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  *, ::before, ::after { box-sizing: border-box; border: 0 solid var(--line); }
+  /* shadcn-Knöpfe bringen ihr Aussehen selbst mit, Browser-Standards neutralisieren */
+  button[data-slot], [role='menuitem'][data-slot] { font: inherit; color: inherit; background: transparent; padding: 0; margin: 0; cursor: pointer; }
+  svg { flex: none; }
+}
