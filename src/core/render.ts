@@ -56,6 +56,8 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
   const briefanrede = sal === 'Herr' ? `Sehr geehrter Herr ${titledLast}`
     : sal === 'Frau' ? `Sehr geehrte Frau ${titledLast}`
     : `Guten Tag ${[title, customer.firstName, customer.lastName].filter(Boolean).join(' ')}`
+  // Im Anschriftfeld steht nach DIN 5008 „Herrn“ (Akkusativ), in der Briefanrede „Herr“.
+  const addressSalutation = sal === 'Herr' ? 'Herrn' : sal
   const vars: Record<string, string> = {
     briefanrede,
     anrede: customer.salutation,
@@ -89,6 +91,7 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
     invoice,
     issuer,
     customer,
+    addressSalutation,
     totals,
     texts,
     remittance,

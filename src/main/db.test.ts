@@ -215,6 +215,19 @@ describe('Gestaltung', () => {
     expect(html).toContain('class="align-left"')
   })
 
+  it('schreibt im Anschriftfeld „Herrn“, in der Briefanrede „Herr“', async () => {
+    const { layout, renderInvoiceHtml, inv } = await setup()
+    const herr = { ...inv, customer: { ...inv.customer, salutation: 'Herr', title: '', lastName: 'Muster' } }
+    const html = await renderInvoiceHtml(herr, layout)
+    expect(html).toMatch(/Herrn<br>/)
+    expect(html).not.toMatch(/Herr<br>/)
+    expect(html).toContain('Sehr geehrter Herr Muster,')
+    const frau = await renderInvoiceHtml({ ...herr, customer: { ...herr.customer, salutation: 'Frau' } }, layout)
+    expect(frau).toMatch(/Frau<br>/)
+    const keine = await renderInvoiceHtml({ ...herr, customer: { ...herr.customer, salutation: '' } }, layout)
+    expect(keine).not.toMatch(/Herrn?<br>|Frau<br>/)
+  })
+
   it('wendet Schrift, Spalten, Texte, Logo, Fußzeile und GiroCode an', async () => {
     const { layout, renderInvoiceHtml, repo, inv } = await setup()
     const d = repo.setDesign({
