@@ -228,6 +228,15 @@ describe('Gestaltung', () => {
     expect(keine).not.toMatch(/Herrn?<br>|Frau<br>/)
   })
 
+  it('verträgt eine fehlende Anrede und füllt {{anrede}} / {{anrede_anschrift}}', async () => {
+    const { layout, renderInvoiceHtml, inv } = await setup()
+    const ohne = { ...inv, customer: { ...inv.customer, salutation: null as unknown as string, title: '', firstName: 'Max', lastName: 'Muster' } }
+    await expect(renderInvoiceHtml(ohne, layout)).resolves.toContain('Guten Tag Max Muster')
+    const herr = { ...inv, customer: { ...inv.customer, salutation: ' Herr ', title: '', lastName: 'Muster' } }
+    const html = await renderInvoiceHtml(herr, layout, { design: { texts: { intro: 'An {{anrede_anschrift}} {{name}} / {{anrede}} {{name}}' } } as never })
+    expect(html).toContain('An Herrn Muster / Herr Muster')
+  })
+
   it('wendet Schrift, Spalten, Texte, Logo, Fußzeile und GiroCode an', async () => {
     const { layout, renderInvoiceHtml, repo, inv } = await setup()
     const d = repo.setDesign({

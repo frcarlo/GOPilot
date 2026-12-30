@@ -129,7 +129,7 @@ export class Repo {
 
   private toCustomer(r: Row): Customer {
     return {
-      id: r.id as number, salutation: r.salutation as string, title: this.d(r.title), firstName: this.d(r.first_name),
+      id: r.id as number, salutation: (r.salutation as string | null) ?? '', title: this.d(r.title), firstName: this.d(r.first_name),
       lastName: this.d(r.last_name), street: this.d(r.street), city: this.d(r.city), diagnosis: this.d(r.diagnosis),
       ...(r.patient_no ? { patientNo: this.d(r.patient_no) } : {})
     }

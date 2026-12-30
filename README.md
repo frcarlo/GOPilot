@@ -53,8 +53,13 @@ Ein eigenes Layout mit derselben `id` ersetzt das mitgelieferte.
 
 In `layout.json`:
 - `theme`: Farben (als CSS-Variablen verfügbar)
-- `texts`: Textbausteine mit Platzhaltern `{{anrede}}`, `{{name}}`, `{{vorname}}`, `{{nummer}}`, `{{betrag}}`, `{{faellig}}`, `{{zahlungsziel}}`
+- `texts`: Textbausteine mit Platzhaltern `{{briefanrede}}`, `{{anrede}}`, `{{anrede_anschrift}}`, `{{titel}}`, `{{name}}`, `{{vorname}}`, `{{nummer}}`, `{{betrag}}`, `{{faellig}}`, `{{zahlungsziel}}`, `{{leistungen}}`
+  (`{{anrede}}` ist die Anrede wie gespeichert, z. B. „Herr“; `{{anrede_anschrift}}` die Form fürs Anschriftfeld nach DIN 5008, z. B. „Herrn“)
 - `blocks`: Blöcke mit `visible: false` ausblenden (z. B. `diagnosis`, `girocode`, `taxNote`)
+
+In `template.hbs` steht für das Anschriftfeld `{{addressSalutation}}` bereit („Herrn“ statt „Herr“, sonst die Anrede unverändert).
+`{{customer.salutation}}` bleibt die gespeicherte Anrede. Eigene Layouts, die im Anschriftfeld noch `{{customer.salutation}}` verwenden,
+sollten auf `{{addressSalutation}}` umstellen.
 
 Die Fußzeile im PDF kommt aus den `@page`-Randboxen (siehe `pageFooterCss` in `src/core/render.ts`) und wiederholt sich auf jeder Seite mit „Seite x von y“.
 

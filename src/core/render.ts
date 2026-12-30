@@ -50,7 +50,7 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
   const design = mergeDesign(opts.design)
   const totals = computeTotals(invoice)
   const { issuer, customer } = invoice
-  const sal = customer.salutation.trim()
+  const sal = (customer.salutation ?? '').trim()
   const title = (customer.title ?? '').trim()
   const titledLast = [title, customer.lastName].filter(Boolean).join(' ')
   const briefanrede = sal === 'Herr' ? `Sehr geehrter Herr ${titledLast}`
@@ -60,7 +60,8 @@ export async function renderInvoiceHtml(invoice: Invoice, layout: LoadedLayout, 
   const addressSalutation = sal === 'Herr' ? 'Herrn' : sal
   const vars: Record<string, string> = {
     briefanrede,
-    anrede: customer.salutation,
+    anrede: sal,
+    anrede_anschrift: addressSalutation,
     titel: title,
     vorname: customer.firstName,
     name: customer.lastName,
